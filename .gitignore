@@ -28,3 +28,6 @@ fastlane/test_output
 # Secrets
 *.xcconfig.local
 Secrets.xcconfig
+
+# Local design references (FocusPomo screenshots, not redistributed)
+References/
