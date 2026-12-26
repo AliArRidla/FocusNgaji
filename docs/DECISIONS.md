@@ -75,6 +75,8 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 | V-01 | Color palette follows FocusPomo (extracted from its site CSS), light and dark. | Light: canvas `#F0E9E1`, panel `#F8F4EF`, ink `#40362F`, soft ink `#776A60`, timer `#5E5247`, tomato `#EE7D2B`, button `#615549`, line `#E0D5C9`, pill `#E6DCD0`, screen gradient `#FFE7CF → #FFF3E7 → #FFFFFF`. Dark: canvas `#1C1E28`, panel `#242833`, ink `#FFFFFF`, soft ink `#FFFFFFB3`, button `#FFFFFF24`, line `#FFFFFF1F`, surface `#2F3442`, pill `#FFFFFF1A`, screen gradient `#2C3040 → #242833`. |
 | V-02 | Display numerals and titles use SF Pro Rounded; body text uses the system font. | |
 | V-03 | Category colors: Tilawah `#EE7D2B`, Hafalan `#7C9A6E`, Murajaah `#6F7FB0`, Tafsir `#C9A45C`. | New categories pick from this palette or a color picker. |
+| V-04 | Tokens missing a counterpart in V-01 are derived so every semantic token has both appearances: light `surface` `#FFFFFF` (elevated above `panel`), dark `timer` `#FFFFFFE6` (softer than `ink`, the dark analog of light's `#5E5247` vs `#40362F`), `tomato` `#EE7D2B` in both, and `onButton` `#FFFFFF` in both. | Contrast: `onButton` on `button` is 7.2:1 (light) / 9.4:1 (dark); dark `timer` on `canvas` is 13.7:1. |
+| V-05 | Category colours are used for dots, rings, and tomato fills — never as a background for text. Chips and controls keep `ink` text on `panel`/`pill` surfaces. | White or ink text on the V-03 colours falls below 4.5:1 (white on Tilawah is 2.8:1), so identity comes from the dot/ring instead. |
 
 ## 7. Deferred beyond v1
 
