@@ -1,0 +1,226 @@
+# Architecture (planned)
+
+This document describes how FocusNgaji is put together. It is written before the code so the
+build can proceed in small, reviewable pull requests. See [`DECISIONS.md`](DECISIONS.md) for
+the *why* behind each choice.
+
+## 1. Overview
+
+FocusNgaji is a single iOS app plus one widget extension, built entirely on Apple frameworks —
+no third-party dependencies.
+
+```mermaid
+flowchart LR
+    subgraph App["FocusNgaji (iOS app)"]
+        H[Home + SpriteKit pile] --> E[Session engine]
+        E --> DB[(SwiftData)]
+        E --> A[AlarmKit]
+        E --> LA[Live Activity]
+        P[Duration picker / Focus screen / Break offer] --> E
+        K[Calendar · Summary · Settings] --> DB
+        BLK[Screen Time shield] --> E
+    end
+    subgraph Shared["Compiled into app + widget"]
+        M[FocusSession / Category models]
+        AM[Alarm metadata]
+        INT[App Intents]
+    end
+    subgraph Widget["FocusNgajiWidgetExtension"]
+        W1[Live Activity + Dynamic Island]
+        W2[Lock Screen widget]
+        W3[Home Screen widget]
+    end
+    Widget --> INT
+    Widget --> M
+    A -. broadcasts .-> W1
+```
+
+## 2. Targets & source layout
+
+| Target | Responsibility |
+|--------|----------------|
+| `FocusNgaji` | The app: home scene, timer engine, calendar, summary, settings, onboarding, app blocking. |
+| `FocusNgajiWidgetExtension` | Live Activity, Dynamic Island, Lock Screen widget, interactive Home Screen widget. |
+| `Shared` (folder compiled into both targets) | Models, alarm metadata, App Intents, tomato rules, date helpers. |
+
+```
+FocusNgaji/
+├── FocusNgaji/                  App target sources
+│   ├── App/                     Entry point, model container, seeding
+│   ├── DesignSystem/            Palette, typography, shared components
+│   ├── Home/                    SpriteKit scene + home overlays + paged canvas
+│   ├── Session/                 Engine, alarm, break, tomato rules
+│   ├── Focus/                   Focus screen, duration picker, hold-to-stop
+│   ├── Calendar/                Weekly calendar, session detail, manual entry
+│   ├── Summary/                 Stats, charts, streak
+│   ├── Settings/                Settings, categories, onboarding
+│   ├── Blocking/                Screen Time / ManagedSettings
+│   └── Resources/               Asset catalog, Localizable strings (en, id)
+├── FocusNgajiWidget/            Widget extension sources
+├── Shared/                      Shared models, metadata, intents, rules
+├── FocusNgajiTests/             Swift Testing unit tests
+├── Config/                      Info.plist, entitlements
+└── docs/
+```
+
+## 3. Data model (SwiftData)
+
+### `Category`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `UUID` | Stable identity for widgets, intents, and future sync. |
+| `name` | `String` | Localizable defaults live in seeding, user renames are stored as-is. |
+| `colorHex` | `String` | One of the palette colors or a picker value. |
+| `systemImage` | `String` | SF Symbol shown in chips and calendar legend. |
+| `focusMinutes` | `Int` | Per-category duration (default 25). |
+| `sortOrder` | `Int` | Chip and list order. |
+| `isArchived` | `Bool` | Soft delete so historical sessions keep their category. |
+
+Defaults seeded once on first launch: Tilawah, Hafalan, Murajaah, Tafsir.
+
+### `FocusSession`
+
+Adapted from Dzikr Tracking's `FocusSession`, extended for categories, pauses, extensions,
+and manual entries.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `sessionID` | `UUID` | Also used as the AlarmKit alarm id. |
+| `categoryID` | `UUID` | Reference to `Category.id`. |
+| `startDate` | `Date` | |
+| `endDate` | `Date?` | Planned end, recomputed on pause/extend. |
+| `plannedMinutes` | `Int` | 0 for stopwatch. |
+| `isStopwatch` | `Bool` | |
+| `isManual` | `Bool` | Manual entries are created already completed. |
+| `statusRaw` | `String` | `running`, `completed`, `stopped`, `interrupted`. |
+| `stopReasonRaw` | `String?` | `timeUp`, `userStopped`, `interrupted`. |
+| `completedDate` | `Date?` | When the session ended or was logged. |
+| `elapsedSeconds` | `Int` | Actual focused time, excluding pauses; drives yellow-tomato rule and statistics. |
+| `tomatoSpawned` | `Bool` | Prevents double-spawning. |
+| `pausedRemainingSeconds` | `Int?` | Set while paused; `nil` otherwise. |
+
+Tomatoes are **derived**, not stored as objects: `TomatoRules` maps a session to
+`.full(color)`, `.partial` (yellow), or `.none`, and `TomatoPileProvider` selects the sessions
+visible for the chosen range (today / week / month).
+
+### Settings
+
+User preferences live in `UserDefaults` via a typed `AppSettings` wrapper:
+default focus/short-break/long-break minutes, long-break interval (cycles), pile range,
+selected category id, onboarding completed.
+
+### Break state
+
+Breaks are **not** `FocusSession`s and never appear in statistics, history, or the tomato
+pile. `BreakPlanner` holds transient state (remaining seconds, whether a long break is due)
+and schedules its own AlarmKit countdown + Live Activity while running.
+
+## 4. Domain rules
+
+| Rule | Owner | Tests |
+|------|-------|-------|
+| Which tomato a session earns (full / yellow / none) | `TomatoRules` | Yes |
+| Tomato size from planned minutes (Dzikr curve) | `TomatoSize` | Yes |
+| Whether the next break is short or long | `BreakPlanner` (count of completed sessions since the last long break) | Yes |
+| Effective focused time of a session (excludes paused time) | `SessionClock` | Yes |
+| Aggregations: minutes per category per period | `StatsCalculator` | Yes |
+| Weekly timeline blocks for the calendar | `TimelineBuilder` | Yes |
+| Streak: consecutive days with ≥ 1 completed session or manual entry | `StreakCalculator` | Yes |
+| Manual entries count as completed sessions | `ManualEntryFactory` | Yes |
+
+## 5. Session engine
+
+`FocusSessionController` (adapted from Dzikr Tracking) is the single source of truth for the
+running session:
+
+- **Start** — request AlarmKit authorization if needed, schedule countdown, insert a `running`
+  `FocusSession`, show the focus screen.
+- **Pause / resume** — pause cancels the AlarmKit countdown and stores
+  `pausedRemainingSeconds`; resume schedules a new countdown for the remaining time and
+  recalculates `endDate`. `elapsedSeconds` only accumulates while running.
+  *Spike required (O-02):* confirm AlarmKit pause support and pick between AlarmKit's own
+  pause and cancel/reschedule.
+- **Extend (+5 min)** — reschedule the alarm with `remaining + 5 minutes` and update
+  `endDate` / `plannedMinutes`.
+- **Complete** — AlarmKit alarm fires or the app reconciles on foreground: mark `completed`,
+  award the tomato once, then offer a break.
+- **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped`, record
+  elapsed time, compute yellow tomato.
+- **Restore** — on launch, reconcile the `running` session with AlarmKit (same strategy as
+  Dzikr Tracking: alarm still scheduled → keep running; ended → complete; cancelled early →
+  interrupted).
+
+## 6. Home & navigation
+
+- **`TomatoScene` (SpriteKit)** — port of Dzikr's `GameScene`: full-screen edge loop, dynamic
+  tomatoes, accelerometer-driven gravity, impact haptics, tap handling. Changes: tomato color
+  from category, pile contents from `TomatoPileProvider`, drag/throw interaction, and pausing
+  for navigation.
+- **Home overlays (SwiftUI)** — duration label (tap → `DurationPickerView`), horizontal
+  category chips, Start control.
+- **`PagerCanvas`** — four pages navigated by `DragGesture`: Home at the center, weekly
+  calendar to the right, summary below, settings to the left. Non-home pages carry a back
+  arrow. Because vertical drags belong to the canvas, gesture recognition on the home page is
+  limited to the scene itself; the canvas is updated via a deliberate swipe outside the
+  tomato pile's touch targets.
+
+## 7. Design system
+
+- Semantic color tokens for light and dark (`Palette.canvas`, `.panel`, `.ink`, `.inkSoft`,
+  `.timer`, `.tomato`, `.button`, `.line`, `.pill`, `.surface`, gradients) exactly matching
+  the FocusPomo palette in `DECISIONS.md`.
+- Typography helpers: rounded display font for numerals/titles, system font for body.
+- Shared components: primary capsule button, category chip, section header, card panel.
+
+## 8. App blocking (Screen Time)
+
+- `FamilyActivityPicker` lets the user choose apps/categories to shield once; selections are
+  persisted as `FamilyActivitySelection` in `UserDefaults` (opaque token data).
+- On focus start: `ManagedSettingsStore` applies a shield to the selected apps.
+- On pause, stop, complete, or break: shield is cleared.
+- Without the FamilyControls entitlement or authorization, the settings row explains the
+  requirement and the rest of the app works unchanged.
+
+## 9. Widgets, Live Activity & Intents
+
+- **Live Activity + Dynamic Island** — running focus/break countdown, progress, daily
+  completed count, end intent, adapted from `DzikrAlarmLiveActivity`.
+- **Lock Screen widget** — today's tomatoes and total focus minutes.
+- **Home Screen widget** — interactive: start the selected category's session via an
+  `AppIntent`, plus a tomato/streak glance.
+- Shared `AppIntents` live in `Shared/` so the widget and the app agree on identifiers.
+
+## 10. Testing strategy
+
+- **Unit tests (Swift Testing)** cover pure domain logic: tomato rules, size curve, break
+  planner, session clock, stats aggregation, timeline builder, streak, manual entries.
+- **Manual test plans** for hardware-bound features documented in PRs: AlarmKit alerts with
+  the app killed, Live Activity/Dynamic Island, Screen Time shielding, accelerometer physics,
+  widget taps.
+- CI runs build + unit tests on a macOS runner for every PR.
+
+## 11. Risks & mitigations
+
+| Risk | Mitigation |
+|------|------------|
+| AlarmKit pause semantics / rescheduling while paused | Time-boxed spike at the start of M2; fallback is cancel + reschedule with stored remaining time. |
+| FamilyControls entitlement approval can take time | Request the entitlement early (Apple form) with the developer team; keep blocking isolated behind one service and make the rest of the app independent. |
+| SpriteKit gesture conflicts with page swiping | Keep canvas swipe recognition separate from the scene's touch handling; verify with a prototype in M3. |
+| GitHub-hosted macOS runners may lag behind Xcode 27 / iOS 27.2 | CI picks the newest available Xcode; the build step is gated on SDK availability instead of failing silently (E-06). |
+| New Xcode project format (`project.xcproj`) in CI and tooling | Validate `xcodebuild` in the scaffold PR itself; fall back to a classic `project.pbxproj` only if the format blocks CI. |
+| Battery from accelerometer + SpriteKit | Stop motion updates and pause the scene whenever Home is hidden, the picker is open, or the app is backgrounded (same as Dzikr). |
+
+## 12. Reuse map from Dzikr Tracking
+
+| Dzikr Tracking | FocusNgaji |
+|----------------|------------|
+| `FocusSession` (SwiftData model) | Extended with category, pause, manual-entry, elapsed-time fields |
+| `FocusSessionController` | Base for start/stop/complete/restore; adds pause, extend, break flow |
+| `AlarmScheduler` | Same AlarmKit wrapper with FocusNgaji metadata & tint colors |
+| `Shared/DzikrAlarmMetadata`, `EndFocusIntent` | `FocusAlarmMetadata`, end intent, start intent |
+| `GameScene` in `ContentView.swift` | `TomatoScene` with category colors, drag/throw, paged home |
+| `FocusView`, `HoldToStopControl` | Focus screen with pause/resume added |
+| `DurationPickerView` (ruler + `TomatoSize`) | Ruler picker recolored to palette, per-category persistence |
+| `ApTheme` dark palette | Replaced by FocusPomo light + dark tokens |
+| `DzikrAlarmLiveActivity` | Live Activity + Dynamic Island for focus and breaks |

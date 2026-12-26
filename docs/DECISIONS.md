@@ -1,0 +1,101 @@
+# Decisions
+
+Architecture Decision Record (ADR) log for FocusNgaji. Every entry records a decision that
+was deliberately made, followed by its consequences. Entries are grouped by area; the
+original product grilling happened on 2026-12-26 and is captured here in full.
+
+Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out of v1) ·
+**Open** (not yet decided).
+
+---
+
+## 1. Product & identity
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| P-01 | **FocusNgaji** is a standalone iOS app, not a mode inside Dzikr Tracking. | Bundle id `safa.FocusNgaji`, widget extension `safa.FocusNgaji.FocusNgajiWidget`. |
+| P-02 | Reuse the proven Focus engine from Dzikr Tracking. | `FocusSessionController`, `AlarmScheduler` (AlarmKit), Live Activity plumbing, and the SpriteKit `GameScene` pattern are ported and adapted rather than rewritten from scratch. |
+| P-03 | iPhone only, iOS 27.2 (same deployment target as Dzikr Tracking). | New-format Xcode project (`project.xcproj`), Swift 5 language mode. |
+| P-04 | No account, no backend. Data lives locally in SwiftData. | iCloud sync is deferred; the model is designed so sync can be added later (UUID identities, no local-only foreign keys). |
+| P-05 | Ship at App Store quality: English + Indonesian, following the device language. | Monetization is deferred until the app is in daily use. |
+| P-06 | Working name is FocusNgaji; it may change before release. | |
+
+## 2. Sessions & timer
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| S-01 | A session is **duration + category**. No notes in v1. | Notes were considered and cut to keep starting a session a one-tap action. |
+| S-02 | Four built-in categories: **Tilawah, Hafalan, Murajaah, Tafsir**. | Users can add, rename, delete, recolor, and set a per-category focus duration. |
+| S-03 | Default timings: 25 min focus, 5 min short break, 20 min long break after 4 cycles. | Cycles and durations are customizable in Settings. |
+| S-04 | Modes: countdown, custom countdowns (5–180 min in 5-min steps), and stopwatch. | Mirrors Dzikr's 0/5…180 ruler. |
+| S-05 | When a focus session completes, a break is **offered**, not forced. | User can start the break or skip it and start a new session. Long break is offered after the configured number of cycles. |
+| S-06 | Pause/resume is supported. | Pause cancels the running AlarmKit countdown and resumes by rescheduling the remaining time. |
+| S-07 | Sessions can be extended by +5 minutes while running or near the end. | Extension reschedules the alarm with the added time. |
+| S-08 | Ending a running countdown uses **hold-to-stop** (as in Dzikr). | Stopwatch uses a plain stop button because hold-to-stop is disabled for stopwatches in Dzikr. |
+| S-09 | Alarm and completion notifications use AlarmKit + Live Activity. | The alarm rings even when the app is closed or the screen is locked. The sound is the system alarm, never an adhan. |
+| S-10 | No background audio, no music icon. | Audio is deferred; the only sound is the session-end alarm. |
+| S-11 | No prayer-time awareness. | Avoids location permission and a prayer-times data source; the app is a timer, not a prayer companion. |
+
+## 3. Tomatoes, statistics & manual entries
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| T-01 | A completed session earns **1 full tomato**, colored by its category. | Tomato radius follows Dzikr's `TomatoSize` curve (5 min = base, 180 min ≈ 3×). |
+| T-02 | A session stopped after at least **5 minutes** earns a **yellow tomato** and its elapsed time still counts in statistics. | Mirrors FocusPomo. Under 5 minutes nothing is awarded. |
+| T-03 | Elapsed focus time is always recorded, regardless of tomato outcome. | |
+| T-04 | Statistics: time per category by day/week/month/year, total tomatoes, and a **gentle streak** (any day with at least one completed session). | No punitive "streak lost" UI. |
+| T-05 | History: weekly calendar with colored session blocks, week navigation, session list, session detail. | Timeline blocks and the list describe the same sessions. |
+| T-06 | Manual time entry is in v1. | Category, date & start time, duration. Counts as a completed session for statistics, streak, and tomatoes. |
+
+## 4. Home & navigation
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| H-01 | Home is a full-screen SpriteKit scene with a physical tomato pile. | Tomatoes fall on completion, respond to device tilt (accelerometer gravity), can be dragged/thrown, and collide with haptic feedback — same technique as Dzikr's `GameScene`. |
+| H-02 | The home pile displays **today**, **this week**, or **this month**, configurable in Settings. | |
+| H-03 | Home also shows the selected duration (large, rounded), a horizontally scrollable row of category chips, and the Start button. | Start button keeps Dzikr's placement (25% from bottom). |
+| H-04 | Tapping the duration opens the ruler duration picker with a tomato preview and stopwatch option. | A change made there is stored as that category's duration. Switching categories updates the shown time accordingly. |
+| H-05 | Navigation is a four-page canvas swiped from Home: center = Home, swipe right = weekly calendar, swipe down = summary, swipe left = settings. | No navigation hints on Home itself. |
+| H-06 | Every non-home page has a back arrow to return to Home. | Swipe back in the opposite direction also works. |
+| H-07 | Settings contains: durations & cycles, per-category duration, manage categories & colors, pile range, app blocking, about/version. | No sound settings; language follows the device. |
+| H-08 | Two-page onboarding runs once after installation; afterwards the app opens straight to Home. | AlarmKit and Screen Time permissions are requested contextually, the first time they are needed. |
+
+## 5. Supporting features
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| F-01 | App blocking is in v1 via the Screen Time API (FamilyControls + ManagedSettings). | One global blocked-apps list; shield is active only during a focus session and is lifted during breaks and after the session. Requires Apple's FamilyControls entitlement — an external dependency that must be requested early. Without the entitlement the rest of the app must still work. |
+| F-02 | v1 widgets: Live Activity + Dynamic Island, Lock Screen widget, interactive Home Screen widget (start a session; show tomato count). | Control Center, StandBy, and per-category blocking are deferred. |
+| F-03 | Daily reminders and daily goals are **not** in v1. | The app should stay a calm tool, not a nagging one. |
+
+## 6. Visual design
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| V-01 | Color palette follows FocusPomo (extracted from its site CSS), light and dark. | Light: canvas `#F0E9E1`, panel `#F8F4EF`, ink `#40362F`, soft ink `#776A60`, timer `#5E5247`, tomato `#EE7D2B`, button `#615549`, line `#E0D5C9`, pill `#E6DCD0`, screen gradient `#FFE7CF → #FFF3E7 → #FFFFFF`. Dark: canvas `#1C1E28`, panel `#242833`, ink `#FFFFFF`, soft ink `#FFFFFFB3`, button `#FFFFFF24`, line `#FFFFFF1F`, surface `#2F3442`, pill `#FFFFFF1A`, screen gradient `#2C3040 → #242833`. |
+| V-02 | Display numerals and titles use SF Pro Rounded; body text uses the system font. | |
+| V-03 | Category colors: Tilawah `#EE7D2B`, Hafalan `#7C9A6E`, Murajaah `#6F7FB0`, Tafsir `#C9A45C`. | New categories pick from this palette or a color picker. |
+
+## 7. Deferred beyond v1
+
+iCloud sync · Apple Watch / iPad / Mac apps · Control Center & StandBy widgets · daily
+reminders & goals · prayer-time awareness · per-category app blocking · background
+audio/murottal · monetization · iCloud data export.
+
+## 8. Open questions
+
+| ID | Question | Where it gets settled |
+|----|----------|-----------------------|
+| O-01 | How does stopping a **stopwatch** session count for tomatoes (full vs. yellow vs. none)? | Resolved in the tomato-rules issue (M2). |
+| O-02 | Exact behavior of pause across app termination and AlarmKit limitations. | Validated by a technical spike in M2. |
+
+## 9. Engineering process
+
+| ID | Decision | Notes |
+|----|----------|-------|
+| E-01 | Public GitHub repository `AliArRidla/FocusNgaji`, MIT license. | Built as a portfolio piece for iOS roles. |
+| E-02 | GitHub Projects (v2) Kanban: **Backlog → Ready → In Progress → In Review → Done**. | Labels: `feat`, `bug`, `design`, `chore`, `docs`, `blocked`. Milestones mirror roadmap phases. |
+| E-03 | GitHub Flow. `main` is protected: PR required, CI must pass (no approving review required while solo). | Short-lived branches `feat/…`, `fix/…`, `docs/…`, `chore/…`; Conventional Commits; PR template; squash merge; delete branch after merge. |
+| E-04 | Reviews are self-review + AI-assisted review posted as PR comments (GitHub does not allow approving one's own PR). | Review findings are fixed before merge. README states honestly that reviews are AI-assisted, not human. |
+| E-05 | Documentation as a deliverable. | README with screenshots/GIFs, features, architecture diagram, build steps, roadmap; `docs/ARCHITECTURE.md`; `docs/DECISIONS.md`; `docs/ROADMAP.md`. |
+| E-06 | CI from day one: GitHub Actions on a macOS runner, build + Swift Testing unit tests on every PR. | If the hosted runner lacks the Xcode version needed for iOS 27.2 / the new project format, CI is adapted (select newest available Xcode or gate the build step until supported). |
