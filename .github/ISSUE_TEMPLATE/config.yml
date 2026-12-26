@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Decisions log
+    url: https://github.com/AliArRidla/FocusNgaji/blob/main/docs/DECISIONS.md
+    about: Check whether the behaviour you want to report or request is an agreed decision.
+  - name: Roadmap
+    url: https://github.com/AliArRidla/FocusNgaji/blob/main/docs/ROADMAP.md
+    about: See the milestone and issue breakdown before opening a new feature request.
