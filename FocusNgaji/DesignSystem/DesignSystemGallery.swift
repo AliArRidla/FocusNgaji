@@ -10,8 +10,17 @@
 import SwiftUI
 
 struct DesignSystemGallery: View {
+    enum Period: String, CaseIterable, Hashable {
+        case day = "Day"
+        case week = "Week"
+        case month = "Month"
+        case year = "Year"
+    }
+
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedCategory = "Tilawah"
+    @State private var period: Period = .week
+    @State private var blockingEnabled = true
 
     private let categories: [ChipSample] = [
         ChipSample(name: "Tilawah", color: Palette.Category.tilawah),
@@ -24,6 +33,7 @@ struct DesignSystemGallery: View {
         TokenSwatch(name: "canvas", token: Palette.canvas),
         TokenSwatch(name: "panel", token: Palette.panel),
         TokenSwatch(name: "surface", token: Palette.surface),
+        TokenSwatch(name: "groupFill", token: Palette.groupFill),
         TokenSwatch(name: "pill", token: Palette.pill),
         TokenSwatch(name: "ink", token: Palette.ink),
         TokenSwatch(name: "inkSoft", token: Palette.inkSoft),
@@ -31,18 +41,20 @@ struct DesignSystemGallery: View {
         TokenSwatch(name: "tomato", token: Palette.tomato),
         TokenSwatch(name: "button", token: Palette.button),
         TokenSwatch(name: "onButton", token: Palette.onButton),
+        TokenSwatch(name: "buttonSheen", token: Palette.buttonSheen),
+        TokenSwatch(name: "buttonShade", token: Palette.buttonShade),
         TokenSwatch(name: "line", token: Palette.line),
     ]
 
     var body: some View {
         ZStack {
-            ScreenBackground()
+            ScreenBackground(style: .gradient)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     SectionHeader(
                         "Design system",
-                        subtitle: "FocusPomo palette · \(colorScheme == .dark ? "dark" : "light")"
+                        subtitle: "FocusPomo references · \(colorScheme == .dark ? "dark" : "light")"
                     )
 
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -66,12 +78,64 @@ struct DesignSystemGallery: View {
                             Text("25:00")
                                 .font(Typography.timer)
                                 .foregroundStyle(Palette.timer.color)
-                            Text("Body copy uses the system font for comfortable reading.")
+                                .minimumScaleFactor(0.6)
+                                .lineLimit(1)
+                            Text("All text uses SF Pro Rounded; numerals are tabular.")
                                 .font(Typography.body)
                                 .foregroundStyle(Palette.ink.color)
-                            Text("Supporting details soften with inkSoft.")
+                            Text("Supporting details use the softer ink.")
                                 .font(Typography.caption)
                                 .foregroundStyle(Palette.inkSoft.color)
+                        }
+                    }
+
+                    HStack(spacing: 12) {
+                        CircleIconButton(systemImage: "chevron.left", accessibilityLabel: "Back") {}
+                        PillButton("2D", systemImage: "chevron.down", imagePlacement: .trailing, variant: .outline) {}
+                        CircleIconButton(systemImage: "plus", accessibilityLabel: "Add entry") {}
+                        Spacer()
+                    }
+
+                    SegmentedPill(
+                        options: Period.allCases.map { .init(value: $0, title: $0.rawValue) },
+                        selection: $period
+                    )
+
+                    CardPanel {
+                        HStack(alignment: .top, spacing: 16) {
+                            MetricTile("Total tomatoes", value: "23") {
+                                Image(systemName: "circle.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Palette.tomato.color)
+                            }
+                            Rectangle()
+                                .fill(Palette.line.color)
+                                .frame(width: 1, height: 44)
+                            MetricTile("Total focus", value: "3", unit: "h 30 m")
+                        }
+                    }
+
+                    PillButton("Show All") {}
+                        .frame(maxWidth: .infinity)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionHeader("Settings group")
+                        CardPanel(style: .grouped, padding: 0) {
+                            VStack(spacing: 0) {
+                                Button {} label: {
+                                    SettingsRow("App blocking", subtitle: "Shield distracting apps while focusing", showsChevron: true)
+                                }
+                                .buttonStyle(.plain)
+
+                                Divider()
+                                    .overlay(Palette.line.color)
+
+                                SettingsRow("Shield while focusing") {
+                                    Toggle("", isOn: $blockingEnabled)
+                                        .labelsHidden()
+                                }
+                            }
+                            .padding(.horizontal, 20)
                         }
                     }
 
@@ -99,7 +163,7 @@ struct DesignSystemGallery: View {
                         }
                     }
 
-                    PrimaryCapsuleButton("Start focus", systemImage: "play.fill") {}
+                    PrimaryCapsuleButton("Start Focus") {}
                         .frame(maxWidth: .infinity)
                 }
                 .padding(20)
