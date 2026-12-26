@@ -1,0 +1,194 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in sync with IPHONEOS_DEPLOYMENT_TARGET in FocusNgaji.xcodeproj/project.xcproj.
+  IOS_DEPLOYMENT_TARGET: "27.2"
+  XCODE_PROJECT: FocusNgaji.xcodeproj
+  XCODE_SCHEME: FocusNgaji
+
+jobs:
+  build-and-test:
+    name: Build & test (iOS Simulator)
+    # `xcode-27` is the macOS 27 arm64 runner image that ships Xcode 27.x
+    # (see docs/DECISIONS.md E-06). The step below still picks whichever
+    # Xcode 27.x install is newest on the image.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Select newest installed Xcode
+        id: xcode
+        run: |
+          set -euo pipefail
+          newest=""
+          newest_version=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            version="$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+            [ -n "$version" ] || continue
+            if [ -z "$newest_version" ] || [ "$(printf '%s\n%s\n' "$newest_version" "$version" | sort -V | tail -n 1)" = "$version" ]; then
+              newest="$app"
+              newest_version="$version"
+            fi
+          done
+          if [ -z "$newest" ]; then
+            echo "::error::No Xcode installation found under /Applications"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          echo "version=$newest_version" >> "$GITHUB_OUTPUT"
+          echo "path=$newest" >> "$GITHUB_OUTPUT"
+          echo "Selected Xcode $newest_version at $newest"
+
+      # E-06 fallback: if the hosted runner does not have an iOS SDK and
+      # simulator runtime new enough for the deployment target, skip build and
+      # test with a visible notice + job summary instead of failing silently or
+      # reporting a misleading green build.
+      - name: Check iOS SDK and simulator runtime (E-06 gate)
+        id: gate
+        run: |
+          set -euo pipefail
+          echo "Xcode: $(xcodebuild -version 2>/dev/null | paste -sd ' ' - || true)"
+          echo "DEVELOPER_DIR: $DEVELOPER_DIR"
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo 0)"
+          echo "iOS Simulator SDK: $sdk_version (deployment target: $IOS_DEPLOYMENT_TARGET)"
+
+          sdk_ok=false
+          if printf '%s\n%s\n' "$IOS_DEPLOYMENT_TARGET" "$sdk_version" | sort -V -C; then
+            sdk_ok=true
+          fi
+
+          simctl_json="$(xcrun simctl list -j devices available 2>/dev/null || true)"
+          simulator=""
+          if [ -n "$simctl_json" ]; then
+            simulator="$(SIMCTL_JSON="$simctl_json" python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          required = tuple(int(part) for part in os.environ["IOS_DEPLOYMENT_TARGET"].split(".")[:2])
+          try:
+              data = json.loads(os.environ["SIMCTL_JSON"])
+              best = None
+              for runtime_id, devices in data.get("devices", {}).items():
+                  if "iOS" not in runtime_id or not isinstance(devices, list):
+                      continue
+                  match = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", runtime_id)
+                  if not match:
+                      continue
+                  version = tuple(int(part or 0) for part in match.groups())
+                  if version[:2] < required:
+                      continue
+                  runtime_name = f"iOS {version[0]}.{version[1]}"
+                  if version[2]:
+                      runtime_name += f".{version[2]}"
+                  for device in devices:
+                      if not device.get("isAvailable", False):
+                          continue
+                      if not device.get("name", "").startswith("iPhone"):
+                          continue
+                      if not device.get("udid"):
+                          continue
+                      candidate = (version, device["name"], device["udid"], runtime_name)
+                      if best is None or candidate[0] > best[0]:
+                          best = candidate
+              if best is not None:
+                  print("|".join(best[1:]))
+          except (ValueError, KeyError, TypeError, AttributeError):
+              sys.exit(0)
+          PY
+          )"
+          fi
+
+          if [ "$sdk_ok" = true ] && [ -n "$simulator" ]; then
+            IFS='|' read -r simulator_name simulator_udid runtime_name <<< "$simulator"
+            echo "Simulator: $simulator_name on $runtime_name ($simulator_udid)"
+            {
+              echo "supported=true"
+              echo "simulator_name=$simulator_name"
+              echo "simulator_udid=$simulator_udid"
+              echo "runtime=$runtime_name"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          reasons=()
+          if [ "$sdk_ok" != true ]; then
+            reasons+=("iOS Simulator SDK $sdk_version is older than the iOS $IOS_DEPLOYMENT_TARGET deployment target.")
+          fi
+          if [ -z "$simulator" ]; then
+            if [ -z "$simctl_json" ]; then
+              reasons+=("Could not list iOS simulators on the runner (simctl unavailable).")
+            else
+              reasons+=("No available iPhone simulator runtime for iOS $IOS_DEPLOYMENT_TARGET or newer.")
+            fi
+          fi
+          reason="$(IFS=' '; echo "${reasons[*]}")"
+
+          echo "::notice title=CI gated (E-06)::$reason Build and test were skipped."
+          {
+            echo "supported=false"
+            echo "reason=$reason"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Build & test gated (E-06)"
+            echo ""
+            echo "$reason"
+            echo ""
+            echo "The hosted runner cannot build an iOS $IOS_DEPLOYMENT_TARGET target right now, so build and test were skipped with a visible notice instead of failing silently. See \`docs/DECISIONS.md\` E-06 for the fallback policy."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build (iOS Simulator)
+        if: steps.gate.outputs.supported == 'true'
+        env:
+          SIMULATOR_UDID: ${{ steps.gate.outputs.simulator_udid }}
+        run: |
+          set -euo pipefail
+          args=(
+            -project "$XCODE_PROJECT"
+            -scheme "$XCODE_SCHEME"
+            -configuration Debug
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID"
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
+            CODE_SIGNING_ALLOWED=NO
+          )
+          if command -v xcbeautify >/dev/null 2>&1; then
+            xcodebuild build "${args[@]}" | xcbeautify --renderer github-actions
+          else
+            xcodebuild build "${args[@]}"
+          fi
+
+      - name: Test (Swift Testing)
+        if: steps.gate.outputs.supported == 'true'
+        env:
+          SIMULATOR_UDID: ${{ steps.gate.outputs.simulator_udid }}
+        run: |
+          set -euo pipefail
+          args=(
+            -project "$XCODE_PROJECT"
+            -scheme "$XCODE_SCHEME"
+            -configuration Debug
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID"
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
+            CODE_SIGNING_ALLOWED=NO
+          )
+          if command -v xcbeautify >/dev/null 2>&1; then
+            xcodebuild test "${args[@]}" | xcbeautify --renderer github-actions
+          else
+            xcodebuild test "${args[@]}"
+          fi

@@ -198,7 +198,8 @@ running session:
 - **Manual test plans** for hardware-bound features documented in PRs: AlarmKit alerts with
   the app killed, Live Activity/Dynamic Island, Screen Time shielding, accelerometer physics,
   widget taps.
-- CI runs build + unit tests on a macOS runner for every PR.
+- CI runs `xcodebuild build` + `xcodebuild test` for the `FocusNgaji` scheme on an iOS
+  Simulator for every PR; `FocusNgajiTests` is a unit test bundle hosted in `FocusNgaji.app`.
 
 ## 11. Risks & mitigations
 
@@ -208,7 +209,7 @@ running session:
 | FamilyControls entitlement approval can take time | Request the entitlement early (Apple form) with the developer team; keep blocking isolated behind one service and make the rest of the app independent. |
 | SpriteKit gesture conflicts with page swiping | Keep canvas swipe recognition separate from the scene's touch handling; verify with a prototype in M3. |
 | GitHub-hosted macOS runners may lag behind Xcode 27 / iOS 27.2 | CI picks the newest available Xcode; the build step is gated on SDK availability instead of failing silently (E-06). |
-| New Xcode project format (`project.xcproj`) in CI and tooling | Validate `xcodebuild` in the scaffold PR itself; fall back to a classic `project.pbxproj` only if the format blocks CI. |
+| New Xcode project format (`project.xcproj`) in CI and tooling | Validated by CI on the `xcode-27` runner (Xcode 27.3): build + tests pass, and Xcode 27's `xcrun xcodeproj` tool edits the format natively. Fall back to a classic `project.pbxproj` only if a future runner blocks the format. |
 | Battery from accelerometer + SpriteKit | Stop motion updates and pause the scene whenever Home is hidden, the picker is open, or the app is backgrounded (same as Dzikr). |
 
 ## 12. Reuse map from Dzikr Tracking
