@@ -36,14 +36,18 @@ struct SegmentedPill<Value: Hashable>: View {
                 } label: {
                     Text(option.title)
                         .font(Typography.chipLabel)
-                        .foregroundStyle(isSelected ? Palette.ink.color : Palette.inkSoft.color)
+                        .fontWeight(isSelected ? .bold : .semibold)
+                        .foregroundStyle(Palette.ink.color)
                         .lineLimit(1)
                         .padding(.horizontal, 14)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if isSelected {
+                                // `panel` reads as a lighter inset pill in light mode and a
+                                // deeper navy pill in dark mode, so the selection stays visible
+                                // against `pill` in both appearances.
                                 Capsule()
-                                    .fill(Palette.surface.color)
+                                    .fill(Palette.panel.color)
                                     .matchedGeometryEffect(id: "selection", in: selectionNamespace)
                             }
                         }

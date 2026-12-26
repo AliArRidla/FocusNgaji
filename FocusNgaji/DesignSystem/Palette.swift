@@ -36,11 +36,12 @@ enum Palette {
     /// Primary text and timer numerals (light `#615549`, dark `#FFFFFF`; V-06).
     static let ink = AdaptiveColor(light: "#615549", dark: "#FFFFFF")
 
-    /// Secondary text (light `#776A60`, dark `#FFFFFFB3`).
+    /// Secondary text (light `#685C52`, dark `#FFFFFFB3`; V-06).
     ///
-    /// Kept darker than the reference's `#B5AEA7` on purpose: that value is
-    /// only ~1.8:1 on the light background, while `#776A60` stays readable.
-    static let inkSoft = AdaptiveColor(light: "#776A60", dark: "#FFFFFFB3")
+    /// Darker than the reference's `#B5AEA7` on purpose: that value is only
+    /// ~1.8:1 on the light background. `#685C52` keeps secondary text at
+    /// ≥4.5:1 on `canvas`, `pill`, and `groupFill`.
+    static let inkSoft = AdaptiveColor(light: "#685C52", dark: "#FFFFFFB3")
 
     /// Countdown numerals (light `#5E5247`, dark `#FFFFFFE6`; V-04).
     static let timer = AdaptiveColor(light: "#5E5247", dark: "#FFFFFFE6")

@@ -94,7 +94,7 @@ struct PaletteTests {
             ("groupFill", Palette.groupFill, "#DDD8D4", "#2A2F3C"),
             ("pill", Palette.pill, "#E6DCD0", "#FFFFFF1A"),
             ("ink", Palette.ink, "#615549", "#FFFFFF"),
-            ("inkSoft", Palette.inkSoft, "#776A60", "#FFFFFFB3"),
+            ("inkSoft", Palette.inkSoft, "#685C52", "#FFFFFFB3"),
             ("timer", Palette.timer, "#5E5247", "#FFFFFFE6"),
             ("tomato", Palette.tomato, "#EE7D2B", "#EE7D2B"),
             ("button", Palette.button, "#615549", "#FFFFFF40"),
