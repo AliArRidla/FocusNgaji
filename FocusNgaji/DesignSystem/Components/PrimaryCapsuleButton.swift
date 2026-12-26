@@ -2,7 +2,8 @@
 //  PrimaryCapsuleButton.swift
 //  FocusNgaji
 //
-//  Filled capsule button used for the primary action on a screen.
+//  Filled capsule button used for the primary action on a screen. Mirrors the
+//  reference's chunky pill: tall hit area, soft top sheen and a gentle shadow.
 //
 
 import SwiftUI
@@ -34,10 +35,11 @@ struct PrimaryCapsuleButton: View {
     }
 }
 
-/// Capsule fill, label typography, and press feedback for primary actions.
+/// Capsule fill, label typography, sheen, shadow, and press feedback for
+/// primary actions.
 ///
 /// Use it directly when a plain `Button` needs the same look:
-/// `Button("Start") { … }.buttonStyle(.primaryCapsule)`.
+/// `Button("Start focus") { … }.buttonStyle(.primaryCapsule)`.
 struct PrimaryCapsuleButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,12 +49,34 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
             .font(Typography.buttonLabel)
             .foregroundStyle(Palette.onButton.color)
             .lineLimit(1)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 16)
-            .frame(minHeight: 56)
-            .background(Palette.button.color, in: Capsule())
+            .padding(.horizontal, 36)
+            .padding(.vertical, 20)
+            .frame(minHeight: 64)
+            .background {
+                Capsule()
+                    .fill(Palette.button.color)
+                    .overlay {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Palette.buttonSheen.color, location: 0),
+                                        .init(color: .clear, location: 0.5),
+                                        .init(color: Palette.buttonShade.color, location: 1),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                    }
+            }
             .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+            .shadow(
+                color: isEnabled ? Palette.buttonShade.color.opacity(0.8) : .clear,
+                radius: configuration.isPressed ? 4 : 12,
+                y: configuration.isPressed ? 2 : 6
+            )
+            .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -65,17 +89,33 @@ extension ButtonStyle where Self == PrimaryCapsuleButtonStyle {
 }
 
 #if DEBUG
-#Preview("Primary capsule button") {
+#Preview("Primary capsule button — light") {
     ZStack {
         ScreenBackground()
         VStack(spacing: 16) {
-            PrimaryCapsuleButton("Start focus", systemImage: "play.fill") {}
-            PrimaryCapsuleButton("Stopwatch") {}
+            PrimaryCapsuleButton("Start Focus") {}
+            PrimaryCapsuleButton("Stopwatch", systemImage: "stopwatch") {}
                 .frame(maxWidth: 320)
             PrimaryCapsuleButton("Disabled") {}
                 .disabled(true)
         }
         .padding(24)
     }
+    .preferredColorScheme(.light)
+}
+
+#Preview("Primary capsule button — dark") {
+    ZStack {
+        ScreenBackground()
+        VStack(spacing: 16) {
+            PrimaryCapsuleButton("Start Focus") {}
+            PrimaryCapsuleButton("Stopwatch", systemImage: "stopwatch") {}
+                .frame(maxWidth: 320)
+            PrimaryCapsuleButton("Disabled") {}
+                .disabled(true)
+        }
+        .padding(24)
+    }
+    .preferredColorScheme(.dark)
 }
 #endif

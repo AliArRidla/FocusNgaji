@@ -157,8 +157,9 @@ running session:
   tomatoes, accelerometer-driven gravity, impact haptics, tap handling. Changes: tomato color
   from category, pile contents from `TomatoPileProvider`, drag/throw interaction, and pausing
   for navigation.
-- **Home overlays (SwiftUI)** — duration label (tap → `DurationPickerView`), horizontal
-  category chips, Start control.
+- **Home overlays (SwiftUI)** — duration label (tap → `DurationPickerView`), category
+  selector label under the timer (tap opens the picker with the horizontal category chips),
+  and the Start button at 25% from the bottom, floating above the tomato pile.
 - **`PagerCanvas`** — four pages navigated by `DragGesture`: Home at the center, weekly
   calendar to the right, summary below, settings to the left. Non-home pages carry a back
   arrow. Because vertical drags belong to the canvas, gesture recognition on the home page is
@@ -167,11 +168,18 @@ running session:
 
 ## 7. Design system
 
-- Semantic color tokens for light and dark (`Palette.canvas`, `.panel`, `.ink`, `.inkSoft`,
-  `.timer`, `.tomato`, `.button`, `.line`, `.pill`, `.surface`, gradients) exactly matching
-  the FocusPomo palette in `DECISIONS.md`.
-- Typography helpers: rounded display font for numerals/titles, system font for body.
-- Shared components: primary capsule button, category chip, section header, card panel.
+- Semantic color tokens for light and dark (`Palette.canvas`, `.panel`, `.surface`,
+  `.groupFill`, `.pill`, `.ink`, `.inkSoft`, `.timer`, `.tomato`, `.button`, `.onButton`,
+  `.buttonSheen`, `.buttonShade`, `.line`, gradients) locked to `DECISIONS.md`
+  (V-01, V-04, V-06) by `DesignSystemTests`.
+- Backgrounds: gradient Home, flat `canvas` on every other page (`ScreenBackground(style:)`,
+  V-08).
+- Typography helpers: SF Pro Rounded everywhere; 92 pt bold rounded timer, `.metric` /
+  `.metricUnit` for summary numbers, tabular digits for changing numerals (V-07).
+- Shared components: `PrimaryCapsuleButton`, `PillButton` (tonal/outline), `CircleIconButton`,
+  `CategoryChip`, `SegmentedPill`, `MetricTile`, `SectionHeader`, `CardPanel`
+  (panel/grouped), `SettingsRow`.
+- `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)
 

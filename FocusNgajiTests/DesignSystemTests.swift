@@ -3,7 +3,7 @@
 //  FocusNgajiTests
 //
 //  Locks the design tokens to the values recorded in docs/DECISIONS.md
-//  (V-01, V-03, V-04) and covers the hex colour parser.
+//  (V-01, V-03, V-04, V-06) and covers the hex colour parser.
 //
 
 import SwiftUI
@@ -91,13 +91,16 @@ struct PaletteTests {
             ("canvas", Palette.canvas, "#F0E9E1", "#1C1E28"),
             ("panel", Palette.panel, "#F8F4EF", "#242833"),
             ("surface", Palette.surface, "#FFFFFF", "#2F3442"),
+            ("groupFill", Palette.groupFill, "#DDD8D4", "#2A2F3C"),
             ("pill", Palette.pill, "#E6DCD0", "#FFFFFF1A"),
-            ("ink", Palette.ink, "#40362F", "#FFFFFF"),
-            ("inkSoft", Palette.inkSoft, "#776A60", "#FFFFFFB3"),
+            ("ink", Palette.ink, "#615549", "#FFFFFF"),
+            ("inkSoft", Palette.inkSoft, "#685C52", "#FFFFFFB3"),
             ("timer", Palette.timer, "#5E5247", "#FFFFFFE6"),
             ("tomato", Palette.tomato, "#EE7D2B", "#EE7D2B"),
-            ("button", Palette.button, "#615549", "#FFFFFF24"),
+            ("button", Palette.button, "#615549", "#FFFFFF40"),
             ("onButton", Palette.onButton, "#FFFFFF", "#FFFFFF"),
+            ("buttonSheen", Palette.buttonSheen, "#FFFFFF24", "#FFFFFF26"),
+            ("buttonShade", Palette.buttonShade, "#00000029", "#00000059"),
             ("line", Palette.line, "#E0D5C9", "#FFFFFF1F"),
         ]
 
@@ -115,8 +118,9 @@ struct PaletteTests {
         ])
 
         #expect(Palette.screenGradientStops(for: .dark) == [
-            Palette.GradientStop(color: HexColor(hex: "#2C3040")!, location: 0),
-            Palette.GradientStop(color: HexColor(hex: "#242833")!, location: 1),
+            Palette.GradientStop(color: HexColor(hex: "#181A27")!, location: 0),
+            Palette.GradientStop(color: HexColor(hex: "#202632")!, location: 0.5),
+            Palette.GradientStop(color: HexColor(hex: "#293241")!, location: 1),
         ])
     }
 

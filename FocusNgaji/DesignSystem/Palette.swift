@@ -3,8 +3,8 @@
 //  FocusNgaji
 //
 //  Semantic colour tokens for the FocusPomo-derived palette (DECISIONS.md
-//  V-01, V-04, V-05). Every colour in the app comes from here or from a
-//  category's `colorHex`; asset-catalog entries (`AccentColor`,
+//  V-01, V-04, V-05, V-06, V-08). Every colour in the app comes from here or
+//  from a category's `colorHex`; asset-catalog entries (`AccentColor`,
 //  `WidgetBackground`) mirror `tomato` and `panel` for system surfaces.
 //
 
@@ -23,16 +23,25 @@ enum Palette {
     /// Raised surface above `panel` (light `#FFFFFF`, dark `#2F3442`; V-04).
     static let surface = AdaptiveColor(light: "#FFFFFF", dark: "#2F3442")
 
+    /// Grouped-list card fill, a shade darker than `canvas` in light as in the
+    /// Settings reference (light `#DDD8D4`; dark `#2A2F3C`, raised instead
+    /// because a darker-than-canvas slate would collapse into black; V-06).
+    static let groupFill = AdaptiveColor(light: "#DDD8D4", dark: "#2A2F3C")
+
     /// Neutral pill fill behind chips and quiet controls (light `#E6DCD0`, dark `#FFFFFF1A`).
     static let pill = AdaptiveColor(light: "#E6DCD0", dark: "#FFFFFF1A")
 
     // MARK: Text
 
-    /// Primary text (light `#40362F`, dark `#FFFFFF`).
-    static let ink = AdaptiveColor(light: "#40362F", dark: "#FFFFFF")
+    /// Primary text and timer numerals (light `#615549`, dark `#FFFFFF`; V-06).
+    static let ink = AdaptiveColor(light: "#615549", dark: "#FFFFFF")
 
-    /// Secondary text (light `#776A60`, dark `#FFFFFFB3`).
-    static let inkSoft = AdaptiveColor(light: "#776A60", dark: "#FFFFFFB3")
+    /// Secondary text (light `#685C52`, dark `#FFFFFFB3`; V-06).
+    ///
+    /// Darker than the reference's `#B5AEA7` on purpose: that value is only
+    /// ~1.8:1 on the light background. `#685C52` keeps secondary text at
+    /// ≥4.5:1 on `canvas`, `pill`, and `groupFill`.
+    static let inkSoft = AdaptiveColor(light: "#685C52", dark: "#FFFFFFB3")
 
     /// Countdown numerals (light `#5E5247`, dark `#FFFFFFE6`; V-04).
     static let timer = AdaptiveColor(light: "#5E5247", dark: "#FFFFFFE6")
@@ -42,11 +51,20 @@ enum Palette {
     /// Tomato accent, identical in both appearances.
     static let tomato = AdaptiveColor(light: "#EE7D2B", dark: "#EE7D2B")
 
-    /// Primary button fill (light `#615549`, dark `#FFFFFF24`).
-    static let button = AdaptiveColor(light: "#615549", dark: "#FFFFFF24")
+    /// Primary button fill (light `#615549`, dark `#FFFFFF40`; V-06).
+    ///
+    /// The dark value is ~25% white, which renders around `#5C606A` over the
+    /// dark gradient — close to the `#56606C` button in the dark reference.
+    static let button = AdaptiveColor(light: "#615549", dark: "#FFFFFF40")
 
     /// Label on `button` (white in both appearances; V-04).
     static let onButton = AdaptiveColor(light: "#FFFFFF", dark: "#FFFFFF")
+
+    /// Top highlight laid over `button` (V-06).
+    static let buttonSheen = AdaptiveColor(light: "#FFFFFF24", dark: "#FFFFFF26")
+
+    /// Bottom shade and drop shadow under `button` (V-06).
+    static let buttonShade = AdaptiveColor(light: "#00000029", dark: "#00000059")
 
     /// Hairlines and outlines (light `#E0D5C9`, dark `#FFFFFF1F`).
     static let line = AdaptiveColor(light: "#E0D5C9", dark: "#FFFFFF1F")
@@ -55,8 +73,9 @@ enum Palette {
 
     /// Seed colours for the built-in categories (V-03).
     ///
-    /// Category colours are used for dots, rings, and tomato fills — never as a
-    /// background for text, because neither white nor ink reaches 4.5:1 on them (V-05).
+    /// Category colours are used for dots, rings, bars, and tomato fills — never
+    /// as a background for text, because neither white nor ink reaches 4.5:1 on
+    /// them (V-05).
     enum Category {
         static let tilawah = HexColor(hex: "#EE7D2B")!
         static let hafalan = HexColor(hex: "#7C9A6E")!
@@ -75,14 +94,17 @@ enum Palette {
         let location: CGFloat
     }
 
-    /// Stops of the screen gradient, top to bottom (V-01).
+    /// Stops of the Home screen gradient, top to bottom (V-01, V-06).
     ///
-    /// Light: `#FFE7CF → #FFF3E7 → #FFFFFF`; dark: `#2C3040 → #242833`.
+    /// Light: `#FFE7CF → #FFF3E7 → #FFFFFF`.
+    /// Dark: `#181A27 → #202632 → #293241` (darker at the top, lighter at the
+    /// bottom, as in the dark reference).
     static func screenGradientStops(for colorScheme: ColorScheme) -> [GradientStop] {
         if colorScheme == .dark {
             return [
-                GradientStop(color: HexColor(hex: "#2C3040")!, location: 0),
-                GradientStop(color: HexColor(hex: "#242833")!, location: 1),
+                GradientStop(color: HexColor(hex: "#181A27")!, location: 0),
+                GradientStop(color: HexColor(hex: "#202632")!, location: 0.5),
+                GradientStop(color: HexColor(hex: "#293241")!, location: 1),
             ]
         }
         return [
@@ -103,24 +125,58 @@ enum Palette {
     }
 }
 
-/// Full-screen gradient background shared by every FocusNgaji page.
+/// Full-screen background shared by every FocusNgaji page.
+///
+/// Home uses the gradient; every other page sits on the flat `canvas` colour
+/// (V-08).
 struct ScreenBackground: View {
+    /// Which background treatment to draw.
+    enum Style {
+        /// Warm light / deep navy gradient — Home only.
+        case gradient
+        /// Flat `Palette.canvas` — calendar, summary, settings, and pickers.
+        case canvas
+    }
+
+    private let style: Style
     @Environment(\.colorScheme) private var colorScheme
 
+    init(style: Style = .gradient) {
+        self.style = style
+    }
+
     var body: some View {
-        Palette.screenGradient(for: colorScheme)
-            .ignoresSafeArea()
+        Group {
+            switch style {
+            case .gradient:
+                Palette.screenGradient(for: colorScheme)
+            case .canvas:
+                Palette.canvas.color
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 
 #if DEBUG
-#Preview("Screen background — light") {
-    ScreenBackground()
+#Preview("Screen background — gradient light") {
+    ScreenBackground(style: .gradient)
         .preferredColorScheme(.light)
 }
 
-#Preview("Screen background — dark") {
-    ScreenBackground()
+#Preview("Screen background — gradient dark") {
+    ScreenBackground(style: .gradient)
         .preferredColorScheme(.dark)
+}
+
+#Preview("Screen background — canvas") {
+    ZStack {
+        ScreenBackground(style: .canvas)
+        Text("Secondary page")
+            .font(Typography.body)
+            .foregroundStyle(Palette.ink.color)
+            .cardPanel()
+            .padding(24)
+    }
 }
 #endif
