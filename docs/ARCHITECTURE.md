@@ -57,7 +57,9 @@ FocusNgaji/
 │   ├── Blocking/                Screen Time / ManagedSettings
 │   └── Resources/               Asset catalog, Localizable strings (en, id)
 ├── FocusNgajiWidget/            Widget extension sources
-├── Shared/                      Shared models, metadata, intents, rules
+├── Shared/                      Code compiled into the app and widget extension
+│   ├── Models/                  SwiftData models, enums, default category seeds
+│   └── Settings/                AppSettings wrapper over UserDefaults
 ├── FocusNgajiTests/             Swift Testing unit tests
 ├── Config/                      Info.plist, entitlements
 └── docs/
@@ -106,9 +108,22 @@ visible for the chosen range (today / week / month).
 
 ### Settings
 
-User preferences live in `UserDefaults` via a typed `AppSettings` wrapper:
-default focus/short-break/long-break minutes, long-break interval (cycles), pile range,
-selected category id, onboarding completed.
+User preferences live in `UserDefaults` via a typed `AppSettings` wrapper (injectable
+`UserDefaults`, keys prefixed `focusngaji.`). Defaults: focus 25 min, short break 5 min, long
+break 20 min, long-break interval 4 cycles, `pileRange` `.today`, no selected category,
+onboarding not completed. Missing, wrong-type, or unknown raw values fall back to the default
+instead of crashing.
+
+`DefaultCategories.seedIfNeeded(in:settings:)` inserts Tilawah, Hafalan, Murajaah, and Tafsir
+(V-03 colours; SF Symbols `book`, `brain.head.profile`, `arrow.triangle.2.circlepath`,
+`lightbulb`; `sortOrder` 0–3; 25 min) on first launch and sets `didSeedCategories`. The flag,
+not the row count, makes seeding idempotent: deleting every category later does not bring the
+seeds back, and a store that already holds categories while the flag was lost is left
+untouched with the flag restored. `FocusNgajiApp.init` calls it right after creating the
+`ModelContainer`.
+
+In `FocusNgajiTests`, the model is written `FocusNgaji.Category` because the Objective-C
+runtime also exports a `Category` type into any file importing Foundation.
 
 ### Break state
 
@@ -202,7 +217,10 @@ running session:
 ## 10. Testing strategy
 
 - **Unit tests (Swift Testing)** cover pure domain logic: tomato rules, size curve, break
-  planner, session clock, stats aggregation, timeline builder, streak, manual entries.
+  planner, session clock, stats aggregation, timeline builder, streak, manual entries — plus
+  persistence: model defaults and round-trips, `AppSettings` defaults/fallbacks, and
+  idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
+  and an isolated `UserDefaults` suite (`TestSupport.swift`).
 - **Manual test plans** for hardware-bound features documented in PRs: AlarmKit alerts with
   the app killed, Live Activity/Dynamic Island, Screen Time shielding, accelerometer physics,
   widget taps.
