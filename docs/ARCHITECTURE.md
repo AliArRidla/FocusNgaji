@@ -157,20 +157,25 @@ running session:
 
 - **Start** — request AlarmKit authorization if needed, schedule countdown, insert a `running`
   `FocusSession`, show the focus screen.
-- **Pause / resume** — pause cancels the AlarmKit countdown and stores
-  `pausedRemainingSeconds`; resume schedules a new countdown for the remaining time and
-  recalculates `endDate`. `elapsedSeconds` only accumulates while running.
-  *Spike required (O-02):* confirm AlarmKit pause support and pick between AlarmKit's own
-  pause and cancel/reschedule.
-- **Extend (+5 min)** — reschedule the alarm with `remaining + 5 minutes` and update
-  `endDate` / `plannedMinutes`.
+- **Pause / resume** — native AlarmKit pause (`docs/spikes/alarmkit-pause.md`, O-02): pause
+  adds the current run to `elapsedSeconds`, stores `pausedRemainingSeconds`, clears
+  `runningSince` and calls `AlarmManager.pause(id:)`; resume sets `endDate = now +
+  pausedRemainingSeconds`, restarts `runningSince` and calls `resume(id:)` on the same alarm
+  id. The countdown presentation carries a `pauseButton` and a `Paused` presentation a
+  `resumeButton`; state transitions arriving via `alarmUpdates` (`.paused` / `.countdown`)
+  apply the same bookkeeping when the user pauses from the Live Activity. `elapsedSeconds`
+  only accumulates while running.
+- **Extend (+5 min)** — cancel + reschedule the alarm (AlarmKit has no update call) with
+  `remaining + 5 minutes` and update `endDate` / `plannedMinutes` (and
+  `pausedRemainingSeconds` when paused).
 - **Complete** — AlarmKit alarm fires or the app reconciles on foreground: mark `completed`,
   award the tomato once, then offer a break.
 - **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped`, record
   elapsed time, compute yellow tomato.
 - **Restore** — on launch, reconcile the `running` session with AlarmKit (same strategy as
-  Dzikr Tracking: alarm still scheduled → keep running; ended → complete; cancelled early →
-  interrupted).
+  Dzikr Tracking, plus pause): alarm `.countdown`/`.scheduled` → keep running; `.paused` →
+  restore as paused with `pausedRemainingSeconds`; `.alerting` → wait for the user to stop;
+  alarm gone → `completed` if `endDate <= now`, else `interrupted`.
 
 ## 6. Home & navigation
 
@@ -237,7 +242,7 @@ running session:
 
 | Risk | Mitigation |
 |------|------------|
-| AlarmKit pause semantics / rescheduling while paused | Time-boxed spike at the start of M2; fallback is cancel + reschedule with stored remaining time. |
+| AlarmKit pause semantics / rescheduling while paused | Resolved by M2-1 spike (`docs/spikes/alarmkit-pause.md`): native pause/resume; extend remains cancel + reschedule with the stored remaining time. |
 | FamilyControls entitlement approval can take time | Request the entitlement early (Apple form) with the developer team; keep blocking isolated behind one service and make the rest of the app independent. |
 | SpriteKit gesture conflicts with page swiping | Keep canvas swipe recognition separate from the scene's touch handling; verify with a prototype in M3. |
 | GitHub-hosted macOS runners may lag behind Xcode 27 / iOS 27.2 | CI picks the newest available Xcode; the build step is gated on SDK availability instead of failing silently (E-06). |
