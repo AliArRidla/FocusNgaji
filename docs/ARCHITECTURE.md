@@ -219,6 +219,12 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 - Shared components: `PrimaryCapsuleButton`, `PillButton` (tonal/outline), `CircleIconButton`,
   `CategoryChip`, `SegmentedPill`, `MetricTile`, `SectionHeader`, `CardPanel`
   (panel/grouped), `SettingsRow`.
+- Focus screen (`FocusView`, `Focus/`): flat `canvas` background, a static category pill
+  (colour dot + `ink` label, V-05), the 92 pt rounded monospaced timer in `.timer`, and the
+  stop control at the bottom: `HoldToStopControl` for countdowns (1.8 s hold, category-tinted
+  progress bar, ramping haptics, VoiceOver action), a plain Stop pill for stopwatches (S-08),
+  and a "Time's up" notice while a finished alarm is still ringing. No back button, pause
+  control, or music/audio icon (S-06, S-10).
 - `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)
