@@ -21,7 +21,7 @@ final class FocusSession {
     /// Reference to `FocusCategory.id` (plain UUID, no `@Relationship`).
     var categoryID: UUID = UUID()
     var startDate: Date = Date()
-    /// Planned end, recomputed on pause/extend. `nil` while a stopwatch runs.
+    /// Planned end, recomputed on extend. `nil` while a stopwatch runs.
     var endDate: Date?
     /// 0 for stopwatch.
     var plannedMinutes: Int = 25
@@ -34,12 +34,10 @@ final class FocusSession {
     var stopReasonRaw: String?
     /// When the session ended or was logged.
     var completedDate: Date?
-    /// Actual focused time, excluding pauses; drives yellow-tomato rule and statistics.
+    /// Actual focused time; drives the yellow-tomato rule and statistics.
     var elapsedSeconds: Int = 0
     /// Prevents double-spawning in the tomato scene.
     var tomatoSpawned: Bool = false
-    /// Set while paused; `nil` otherwise.
-    var pausedRemainingSeconds: Int?
 
     /// - Parameters:
     ///   - sessionID: AlarmKit alarm id; defaults to a fresh UUID.
@@ -54,7 +52,6 @@ final class FocusSession {
     ///   - completedDate: Defaults to `nil`.
     ///   - elapsedSeconds: Defaults to 0.
     ///   - tomatoSpawned: Defaults to `false`.
-    ///   - pausedRemainingSeconds: Defaults to `nil`.
     init(
         sessionID: UUID = UUID(),
         categoryID: UUID,
@@ -67,8 +64,7 @@ final class FocusSession {
         stopReason: StopReason? = nil,
         completedDate: Date? = nil,
         elapsedSeconds: Int = 0,
-        tomatoSpawned: Bool = false,
-        pausedRemainingSeconds: Int? = nil
+        tomatoSpawned: Bool = false
     ) {
         self.sessionID = sessionID
         self.categoryID = categoryID
@@ -82,7 +78,6 @@ final class FocusSession {
         self.completedDate = completedDate
         self.elapsedSeconds = elapsedSeconds
         self.tomatoSpawned = tomatoSpawned
-        self.pausedRemainingSeconds = pausedRemainingSeconds
     }
 }
 

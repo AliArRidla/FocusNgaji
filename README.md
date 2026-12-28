@@ -28,7 +28,7 @@ summary explaining why they were skipped instead of failing silently.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — product and engineering decisions (ADR log)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — planned architecture, data model, risks
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — milestones and issue breakdown
-- [`docs/spikes/alarmkit-pause.md`](docs/spikes/alarmkit-pause.md) — AlarmKit pause/resume spike (O-02)
+- [`docs/spikes/alarmkit-pause.md`](docs/spikes/alarmkit-pause.md) — AlarmKit pause/resume spike (O-02, closed — pause is not in v1)
 
 ## License
 

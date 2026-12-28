@@ -13,20 +13,20 @@ Goal: a buildable, testable skeleton with the design system and data model in pl
 | M1-1 | Scaffold Xcode project (app + widget extension + Shared) | New-format project, bundle ids `safa.FocusNgaji` / `safa.FocusNgaji.FocusNgajiWidget`, iOS 27.2, Info.plist keys (AlarmKit usage). |
 | M1-2 | CI: GitHub Actions build + unit tests on every PR | macOS runner, picks newest available Xcode, caches where useful. |
 | M1-3 | Design system: FocusPomo palette (light/dark), typography, base components | Tokens, hex color helpers, rounded display font, primary button, chip, card. |
-| M1-4 | SwiftData models: `FocusCategory`, `FocusSession`, settings wrapper, default seeding | Includes `elapsedSeconds`, pause, manual-entry fields; seeds four categories once. |
+| M1-4 | SwiftData models: `FocusCategory`, `FocusSession`, settings wrapper, default seeding | Includes `elapsedSeconds` and manual-entry fields; seeds four categories once. |
 | M1-5 | Pure domain rules + unit tests | `TomatoRules`, `TomatoSize`, `BreakPlanner`, `SessionClock`, `StatsCalculator`, `TimelineBuilder`, `StreakCalculator`, `ManualEntryFactory`. |
 
 ## M2 — Session engine & timer
 
-Goal: a real Pomodoro session works end to end, with alarm, pause, extension, breaks, and tomatoes.
+Goal: a real Pomodoro session works end to end, with alarm, extension, breaks, and tomatoes.
 
 | ID | Title | Notes |
 |----|-------|-------|
-| M2-1 | Spike: AlarmKit pause/resume semantics | Decide native pause vs cancel + reschedule; document in DECISIONS (O-02). |
+| M2-1 | Spike: AlarmKit pause/resume semantics | Closed: AlarmKit supports native pause/resume, but pause is out of v1 scope (S-06); notes kept as reference. |
 | M2-2 | Port session engine from Dzikr: start, stop, complete, restore + AlarmKit | `FocusSessionController`, `AlarmScheduler`, metadata, end intent. |
-| M2-3 | Pause/resume, extend +5 min, stopwatch mode | Stopwatch uses plain stop button. |
+| M2-3 | Extend +5 min, stopwatch mode, auto-stop on leaving mid-session | No pause (S-06): leaving a session mid-way ends it as a stop. Stopwatch uses a plain stop button. |
 | M2-4 | Break flow: offer short/long break, skip, break countdown + alarm | Breaks excluded from stats and pile. |
-| M2-5 | Focus screen: large countdown, pause/resume, hold-to-stop | Adapted `FocusView` and `HoldToStopControl`, no music icon. |
+| M2-5 | Focus screen: large countdown, hold-to-stop | Adapted `FocusView` and `HoldToStopControl`, no pause control, no music icon. |
 | M2-6 | Duration picker: ruler, tomato preview, stopwatch, per-category persistence | Adapted from Dzikr, recolored. |
 | M2-7 | Tomato awarding & yellow-tomato rule, including stopwatch decision (O-01) | Spawn once; elapsed time always recorded. |
 
@@ -53,7 +53,7 @@ Goal: the features that make FocusNgaji feel native and protective.
 |----|-------|-------|
 | M4-1 | Live Activity + Dynamic Island for focus and breaks | Countdown, progress, daily count, end intent. |
 | M4-2 | Lock Screen & Home Screen widgets (interactive start) | App Intents in `Shared/`; tomato/streak glance. |
-| M4-3 | Screen Time app blocking: picker, shield on focus, lift on pause/break/end | Graceful degradation without entitlement. |
+| M4-3 | Screen Time app blocking: picker, shield on focus, lift on stop/break/end | Graceful degradation without entitlement. |
 
 ## M5 — Polish & release prep
 
