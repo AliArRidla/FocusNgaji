@@ -20,7 +20,7 @@ struct HomePlaceholderView: View {
     var body: some View {
         ZStack {
             if session.isFocusScreenVisible {
-                FocusPlaceholderView(controller: session)
+                FocusView(controller: session, category: activeCategory)
                     .transition(.opacity)
             } else {
                 homeContent
@@ -85,6 +85,12 @@ struct HomePlaceholderView: View {
             return match
         }
         return categories.first(where: { !$0.isArchived }) ?? categories.first
+    }
+
+    /// Category of the running session, used for the focus screen's label and tint.
+    private var activeCategory: FocusCategory? {
+        guard let id = session.activeSession?.categoryID else { return nil }
+        return categories.first { $0.id == id }
     }
 
     private var errorBinding: Binding<Bool> {
