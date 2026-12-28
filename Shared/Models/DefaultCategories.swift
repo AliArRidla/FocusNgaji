@@ -42,10 +42,10 @@ enum DefaultCategories {
         guard !settings.didSeedCategories else { return 0 }
 
         var inserted = 0
-        if try context.fetchCount(FetchDescriptor<Category>()) == 0 {
+        if try context.fetchCount(FetchDescriptor<FocusCategory>()) == 0 {
             for (index, seed) in all.enumerated() {
                 context.insert(
-                    Category(
+                    FocusCategory(
                         name: seed.name,
                         colorHex: seed.colorHex,
                         systemImage: seed.systemImage,

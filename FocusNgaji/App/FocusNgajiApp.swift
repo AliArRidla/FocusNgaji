@@ -12,7 +12,7 @@ struct FocusNgajiApp: App {
 
     init() {
         do {
-            let container = try ModelContainer(for: Category.self, FocusSession.self)
+            let container = try ModelContainer(for: FocusCategory.self, FocusSession.self)
             let settings = AppSettings()
             try DefaultCategories.seedIfNeeded(in: container.mainContext, settings: settings)
             self.container = container

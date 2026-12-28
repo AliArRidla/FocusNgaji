@@ -13,7 +13,7 @@ Goal: a buildable, testable skeleton with the design system and data model in pl
 | M1-1 | Scaffold Xcode project (app + widget extension + Shared) | New-format project, bundle ids `safa.FocusNgaji` / `safa.FocusNgaji.FocusNgajiWidget`, iOS 27.2, Info.plist keys (AlarmKit usage). |
 | M1-2 | CI: GitHub Actions build + unit tests on every PR | macOS runner, picks newest available Xcode, caches where useful. |
 | M1-3 | Design system: FocusPomo palette (light/dark), typography, base components | Tokens, hex color helpers, rounded display font, primary button, chip, card. |
-| M1-4 | SwiftData models: `Category`, `FocusSession`, settings wrapper, default seeding | Includes `elapsedSeconds`, pause, manual-entry fields; seeds four categories once. |
+| M1-4 | SwiftData models: `FocusCategory`, `FocusSession`, settings wrapper, default seeding | Includes `elapsedSeconds`, pause, manual-entry fields; seeds four categories once. |
 | M1-5 | Pure domain rules + unit tests | `TomatoRules`, `TomatoSize`, `BreakPlanner`, `SessionClock`, `StatsCalculator`, `TimelineBuilder`, `StreakCalculator`, `ManualEntryFactory`. |
 
 ## M2 — Session engine & timer
