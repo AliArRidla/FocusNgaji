@@ -85,7 +85,6 @@ struct FocusSessionModelTests {
         #expect(session.completedDate == nil)
         #expect(session.elapsedSeconds == 0)
         #expect(session.tomatoSpawned == false)
-        #expect(session.pausedRemainingSeconds == nil)
     }
 
     @Test func eachSessionGetsItsOwnAlarmID() {
@@ -134,10 +133,9 @@ struct FocusSessionModelTests {
         #expect(stored.completedDate == completed)
         #expect(stored.elapsedSeconds == 1500)
         #expect(stored.tomatoSpawned == true)
-        #expect(stored.pausedRemainingSeconds == nil)
     }
 
-    @Test func roundTripsPausedStopwatchSessionThroughTheStore() throws {
+    @Test func roundTripsRunningStopwatchSessionThroughTheStore() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
         let sessionID = UUID()
@@ -147,8 +145,7 @@ struct FocusSessionModelTests {
                 sessionID: sessionID,
                 categoryID: UUID(),
                 plannedMinutes: 0,
-                isStopwatch: true,
-                pausedRemainingSeconds: 420
+                isStopwatch: true
             )
         )
         try context.save()
@@ -157,7 +154,6 @@ struct FocusSessionModelTests {
         #expect(stored.plannedMinutes == 0)
         #expect(stored.isStopwatch == true)
         #expect(stored.endDate == nil)
-        #expect(stored.pausedRemainingSeconds == 420)
         #expect(stored.status == .running)
     }
 
@@ -209,6 +205,8 @@ struct FocusSessionModelTests {
     @Test func unknownRawValuesFallBackInsteadOfCrashing() {
         let session = FocusSession(categoryID: UUID())
 
+        // "paused" is not a session state (S-06: no pause) — an unknown raw value
+        // must fall back instead of crashing.
         session.statusRaw = "paused"
         session.stopReasonRaw = "cancelled"
 

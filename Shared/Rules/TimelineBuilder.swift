@@ -20,7 +20,7 @@ struct TimelineBlock: Identifiable, Equatable, Sendable {
     /// When it ended: completion date, planned end, or start plus elapsed time.
     let end: Date
     /// Focused seconds actually recorded (T-03), which can be shorter than
-    /// `end - start` when the session was paused.
+    /// `end - start` when the session ended before its planned end.
     let focusedSeconds: Int
     /// Manual entries are drawn the same way but may be marked in the UI (T-06).
     let isManual: Bool

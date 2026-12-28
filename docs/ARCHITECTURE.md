@@ -87,24 +87,23 @@ Defaults seeded once on first launch: Tilawah, Hafalan, Murajaah, Tafsir.
 
 ### `FocusSession`
 
-Adapted from Dzikr Tracking's `FocusSession`, extended for categories, pauses, extensions,
-and manual entries.
+Adapted from Dzikr Tracking's `FocusSession`, extended for categories, manual entries, and
+elapsed time.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `sessionID` | `UUID` | Also used as the AlarmKit alarm id. |
 | `categoryID` | `UUID` | Reference to `FocusCategory.id`. |
 | `startDate` | `Date` | |
-| `endDate` | `Date?` | Planned end, recomputed on pause/extend. |
+| `endDate` | `Date?` | Planned end, recomputed on extend. |
 | `plannedMinutes` | `Int` | 0 for stopwatch. |
 | `isStopwatch` | `Bool` | |
 | `isManual` | `Bool` | Manual entries are created already completed. |
 | `statusRaw` | `String` | `running`, `completed`, `stopped`, `interrupted`. |
 | `stopReasonRaw` | `String?` | `timeUp`, `userStopped`, `interrupted`. |
 | `completedDate` | `Date?` | When the session ended or was logged. |
-| `elapsedSeconds` | `Int` | Actual focused time, excluding pauses; drives yellow-tomato rule and statistics. |
+| `elapsedSeconds` | `Int` | Actual focused time; drives the yellow-tomato rule and statistics. |
 | `tomatoSpawned` | `Bool` | Prevents double-spawning. |
-| `pausedRemainingSeconds` | `Int?` | Set while paused; `nil` otherwise. |
 
 Tomatoes are **derived**, not stored as objects: `TomatoRules` maps a session to
 `.full` (category colour), `.partial` (yellow), or `.none`, and `TomatoPileProvider` selects the sessions
@@ -144,7 +143,7 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 | Which tomato a session earns (full / yellow / none) | `TomatoRules` | Yes |
 | Tomato size from planned minutes (Dzikr curve) | `TomatoSize` | Yes |
 | Whether the next break is short or long | `BreakPlanner` (count of completed sessions since the last long break) | Yes |
-| Effective focused time of a session (excludes paused time) | `SessionClock` | Yes |
+| Effective focused time of a session (recorded + time since the current run began) | `SessionClock` | Yes |
 | Aggregations: minutes per category per period | `StatsCalculator` | Yes |
 | Weekly timeline blocks for the calendar | `TimelineBuilder` | Yes |
 | Streak: consecutive days with ≥ 1 completed session or manual entry | `StreakCalculator` | Yes |
@@ -157,25 +156,22 @@ running session:
 
 - **Start** — request AlarmKit authorization if needed, schedule countdown, insert a `running`
   `FocusSession`, show the focus screen.
-- **Pause / resume** — native AlarmKit pause (`docs/spikes/alarmkit-pause.md`, O-02): pause
-  adds the current run to `elapsedSeconds`, stores `pausedRemainingSeconds`, clears
-  `runningSince` and calls `AlarmManager.pause(id:)`; resume sets `endDate = now +
-  pausedRemainingSeconds`, restarts `runningSince` and calls `resume(id:)` on the same alarm
-  id. The countdown presentation carries a `pauseButton` and a `Paused` presentation a
-  `resumeButton`; state transitions arriving via `alarmUpdates` (`.paused` / `.countdown`)
-  apply the same bookkeeping when the user pauses from the Live Activity. `elapsedSeconds`
-  only accumulates while running.
+- **No pause (S-06)** — sessions only start and stop. The focus screen and Live Activity
+  expose no pause control and the AlarmKit countdown keeps `pauseButton` nil. Leaving a
+  session mid-way — alarm cancelled, End tapped in the Live Activity, or the alarm missing on
+  relaunch before `endDate` — ends it immediately as a stop: status `interrupted`, treated
+  exactly like `stopped` for tomatoes and statistics (T-07: yellow from 5 minutes up, never
+  full). `elapsedSeconds` is frozen at the moment the session ends.
 - **Extend (+5 min)** — cancel + reschedule the alarm (AlarmKit has no update call) with
-  `remaining + 5 minutes` and update `endDate` / `plannedMinutes` (and
-  `pausedRemainingSeconds` when paused).
+  `remaining + 5 minutes` and update `endDate` / `plannedMinutes`.
 - **Complete** — AlarmKit alarm fires or the app reconciles on foreground: mark `completed`,
   award the tomato once, then offer a break.
 - **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped`, record
   elapsed time, compute yellow tomato.
 - **Restore** — on launch, reconcile the `running` session with AlarmKit (same strategy as
-  Dzikr Tracking, plus pause): alarm `.countdown`/`.scheduled` → keep running; `.paused` →
-  restore as paused with `pausedRemainingSeconds`; `.alerting` → wait for the user to stop;
-  alarm gone → `completed` if `endDate <= now`, else `interrupted`.
+  Dzikr Tracking): alarm `.countdown`/`.scheduled` → keep running; `.alerting` → wait for the
+  user to stop; alarm gone → `completed` if `endDate <= now`, otherwise `interrupted` (a stop,
+  T-07).
 
 ## 6. Home & navigation
 
@@ -212,7 +208,7 @@ running session:
 - `FamilyActivityPicker` lets the user choose apps/categories to shield once; selections are
   persisted as `FamilyActivitySelection` in `UserDefaults` (opaque token data).
 - On focus start: `ManagedSettingsStore` applies a shield to the selected apps.
-- On pause, stop, complete, or break: shield is cleared.
+- On stop, completion, or break: shield is cleared.
 - Without the FamilyControls entitlement or authorization, the settings row explains the
   requirement and the rest of the app works unchanged.
 
@@ -242,7 +238,7 @@ running session:
 
 | Risk | Mitigation |
 |------|------------|
-| AlarmKit pause semantics / rescheduling while paused | Resolved by M2-1 spike (`docs/spikes/alarmkit-pause.md`): native pause/resume; extend remains cancel + reschedule with the stored remaining time. |
+| AlarmKit pause semantics / rescheduling | Closed by M2-1 spike (`docs/spikes/alarmkit-pause.md`): AlarmKit does support native pause/resume, but pause is out of v1 scope (S-06) — notes kept as reference. Extend remains cancel + reschedule with the stored remaining time. |
 | FamilyControls entitlement approval can take time | Request the entitlement early (Apple form) with the developer team; keep blocking isolated behind one service and make the rest of the app independent. |
 | SpriteKit gesture conflicts with page swiping | Keep canvas swipe recognition separate from the scene's touch handling; verify with a prototype in M3. |
 | GitHub-hosted macOS runners may lag behind Xcode 27 / iOS 27.2 | CI picks the newest available Xcode; the build step is gated on SDK availability instead of failing silently (E-06). |
@@ -253,12 +249,12 @@ running session:
 
 | Dzikr Tracking | FocusNgaji |
 |----------------|------------|
-| `FocusSession` (SwiftData model) | Extended with category, pause, manual-entry, elapsed-time fields |
-| `FocusSessionController` | Base for start/stop/complete/restore; adds pause, extend, break flow |
+| `FocusSession` (SwiftData model) | Extended with category, manual-entry, and elapsed-time fields |
+| `FocusSessionController` | Base for start/stop/complete/restore; adds extend, break flow |
 | `AlarmScheduler` | Same AlarmKit wrapper with FocusNgaji metadata & tint colors |
 | `Shared/DzikrAlarmMetadata`, `EndFocusIntent` | `FocusAlarmMetadata`, end intent, start intent |
 | `GameScene` in `ContentView.swift` | `TomatoScene` with category colors, drag/throw, paged home |
-| `FocusView`, `HoldToStopControl` | Focus screen with pause/resume added |
+| `FocusView`, `HoldToStopControl` | Focus screen and hold-to-stop control (no pause control, S-06) |
 | `DurationPickerView` (ruler + `TomatoSize`) | Ruler picker recolored to palette, per-category persistence |
 | `ApTheme` dark palette | Replaced by FocusPomo light + dark tokens |
 | `DzikrAlarmLiveActivity` | Live Activity + Dynamic Island for focus and breaks |

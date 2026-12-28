@@ -3,9 +3,9 @@
 //  FocusNgajiTests
 //
 //  Covers `SessionClock`, `BreakPlanner`, and `ManualEntryFactory`
-//  (ARCHITECTURE.md §4, DECISIONS.md T-03, S-03, S-05, S-06, T-06): paused
-//  time never counts, long breaks land on schedule, and the "+" form stores
-//  a real completed session.
+//  (ARCHITECTURE.md §4, DECISIONS.md T-03, S-03, S-05, S-07, T-06): effective
+//  focused time, long breaks landing on schedule, and the "+" form storing a
+//  real completed session.
 //
 
 import Foundation
@@ -16,10 +16,10 @@ import Testing
 
 struct SessionClockTests {
 
-    @Test func pausedTimeIsExcludedFromFocusedSeconds() {
+    @Test func focusedSecondsAddsTimeSinceTheCurrentRunBegan() {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
-        // An earlier run accumulated 10 minutes, then the session paused; the
-        // current run began 4 minutes ago and it is now 4 minutes in.
+        // An earlier stretch recorded 10 minutes; the current run began
+        // 4 minutes ago and it is now 4 minutes in.
         let focused = SessionClock.focusedSeconds(
             recorded: 10 * 60,
             runningSince: start.addingTimeInterval(4 * 60),
@@ -29,7 +29,7 @@ struct SessionClockTests {
         #expect(focused == 14 * 60)
     }
 
-    @Test func pausedSessionReportsOnlyRecordedTime() {
+    @Test func sessionWithoutARunInProgressReportsOnlyRecordedTime() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let focused = SessionClock.focusedSeconds(recorded: 300, runningSince: nil, now: now)
 

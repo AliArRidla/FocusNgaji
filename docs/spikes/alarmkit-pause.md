@@ -1,10 +1,17 @@
 # Spike: AlarmKit pause/resume semantics (M2-1, issue #7)
 
+> **Status: closed — not adopted.** While this spike was being merged, the product decision
+> changed: **v1 has no pause**, only start and stop (DECISIONS.md S-06, 28 Dec 2026). Leaving
+> a session mid-way ends it as a stop (`interrupted`, treated like `stopped`, T-07). The
+> findings below still stand — AlarmKit does support native pause/resume — and are kept as
+> reference should pause return. The "Decision", "Engine rules" and device checklist sections
+> are historical and are **not** implemented.
+
 **Question (DECISIONS.md O-02):** does AlarmKit support pausing a countdown natively, how do
 live activities reflect it, and how should pause behave across app termination?
 
-**Answer:** yes — AlarmKit has first-class pause/resume since iOS 26.0, and FocusNgaji adopts
-it instead of Dzikr's cancel + reschedule approach.
+**Answer:** yes — AlarmKit has first-class pause/resume since iOS 26.0. FocusNgaji does not
+use it in v1 (no pause, S-06), but the capability and the would-be rules are recorded here.
 
 - **Examined:** `AlarmKit.swiftinterface` and `ActivityKit.swiftinterface` in
   `iPhoneOS27.3.sdk` (Xcode 27.3), plus Dzikr Tracking's `AlarmScheduler` /
@@ -43,9 +50,10 @@ it instead of Dzikr's cancel + reschedule approach.
    presentation and `FocusSessionController` only stops/completes/interrupts; there is no
    existing pause code to port.
 
-## Decision
+## Decision (superseded: pause is not in v1 — S-06)
 
-**Use native AlarmKit pause/resume** (`DECISIONS.md` S-06, O-02).
+**Native AlarmKit pause/resume would be the way to build pause** if the product brings it
+back (`DECISIONS.md` S-06, O-02). v1 does not pause at all: start/stop only.
 
 | Alternative | Why not |
 |-------------|---------|
@@ -61,7 +69,10 @@ Native pause wins because:
 - pause/resume work from the app **and** from the system Live Activity controls, with one
   observable state machine.
 
-## Engine rules for #8/#9
+## Engine rules for #8/#9 (historical — not wired in v1)
+
+These rules were written when pause was in scope and mention the `pausedRemainingSeconds`
+field, which was removed from `FocusSession` when pause left v1. Kept for reference only.
 
 Model fields already exist: `elapsedSeconds` (accumulated focused time), `endDate` (planned
 end, recomputed on pause/extend), `pausedRemainingSeconds` (set while paused). In addition the

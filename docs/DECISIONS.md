@@ -29,7 +29,7 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 | S-03 | Default timings: 25 min focus, 5 min short break, 20 min long break after 4 cycles. | Cycles and durations are customizable in Settings. |
 | S-04 | Modes: countdown, custom countdowns (5–180 min in 5-min steps), and stopwatch. | Mirrors Dzikr's 0/5…180 ruler. |
 | S-05 | When a focus session completes, a break is **offered**, not forced. | User can start the break or skip it and start a new session. Long break is offered after the configured number of cycles. |
-| S-06 | Pause/resume is supported. | Uses AlarmKit's native pause/resume (`pause(id:)`/`resume(id:)`, `pauseButton` + `Paused` presentation) — same alarm id, paused Live Activity card; see O-02 and `docs/spikes/alarmkit-pause.md`. Extend +5 remains cancel + reschedule. |
+| S-06 | **No pause in v1** — a session is only started and stopped. | Reversed on 28 Dec 2026 during M2: leaving a session mid-way (alarm cancelled, End from Live Activity, or alarm gone on relaunch) ends it as a stop — `interrupted`, treated exactly like `stopped` (T-07). AlarmKit's pause button stays unused. The AlarmKit pause spike (O-02) is kept as reference only; extend +5 still cancels + reschedules. |
 | S-07 | Sessions can be extended by +5 minutes while running or near the end. | Extension reschedules the alarm with the added time. |
 | S-08 | Ending a running countdown uses **hold-to-stop** (as in Dzikr). | Stopwatch uses a plain stop button because hold-to-stop is disabled for stopwatches in Dzikr. |
 | S-09 | Alarm and completion notifications use AlarmKit + Live Activity. | The alarm rings even when the app is closed or the screen is locked. The sound is the system alarm, never an adhan. |
@@ -46,7 +46,7 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 | T-04 | Statistics: time per category by day/week/month/year, total tomatoes, and a **gentle streak** (any day with at least one completed session). | No punitive "streak lost" UI. |
 | T-05 | History: weekly calendar with colored session blocks, week navigation, session list, session detail. | Timeline blocks and the list describe the same sessions. |
 | T-06 | Manual time entry is in v1. | Category, date & start time, duration. Counts as a completed session for statistics, streak, and tomatoes. |
-| T-07 | Session status maps to the tomato outcome: `completed` → full, `stopped`/`interrupted` → yellow from 5 min (else none), `running` → none; paused time is excluded everywhere. | `interrupted` behaves exactly like `stopped`. Running sessions are excluded from statistics and the timeline until they end. Implemented in `TomatoRules`/`SessionClock`. |
+| T-07 | Session status maps to the tomato outcome: `completed` → full, `stopped`/`interrupted` → yellow from 5 min (else none), `running` → none. | `interrupted` behaves exactly like `stopped`: a session the user leaves mid-way is stopped automatically and earns yellow from 5 minutes up, never full. Running sessions are excluded from statistics and the timeline until they end. Implemented in `TomatoRules`/`SessionClock`. |
 
 ## 4. Home & navigation
 
@@ -94,7 +94,7 @@ audio/murottal · monetization · iCloud data export.
 | ID | Question | Where it gets settled |
 |----|----------|-----------------------|
 | O-01 | How does stopping a **stopwatch** session count for tomatoes (full vs. yellow vs. none)? | **Resolved** in M1-5 (issue #6): a stopwatch can only ever be stopped, so it earns a yellow tomato from 5 minutes up and never a full one — the `completed → full` branch is unreachable for stopwatches. `TomatoRules` + tests. |
-| O-02 | Exact behavior of pause across app termination and AlarmKit limitations. | **Resolved** in M2-1 (issue #7, `docs/spikes/alarmkit-pause.md`): AlarmKit (iOS 26+) pauses and resumes natively — `AlarmManager.pause/resume`, `.paused` alarm state, system pause/resume buttons, paused Live Activity numbers. The engine calls `pause(id:)`/`resume(id:)` on the same alarm id, freezes `elapsedSeconds` via `runningSince = nil` + `pausedRemainingSeconds`, and restores a `.paused` alarm as paused rather than interrupted. Extend still cancels + reschedules; device checklist tracked in #8/#9. |
+| O-02 | Exact behavior of pause across app termination and AlarmKit limitations. | **Closed — not adopted** (M2-1, issue #7, `docs/spikes/alarmkit-pause.md`): AlarmKit (iOS 26+) does support native pause/resume (`pause(id:)`/`resume(id:)`, `.paused` state, system pause/resume buttons), but pause was dropped from v1 (S-06), so the engine never pauses an alarm. The spike's findings and device checklist are kept as reference if pause returns. |
 
 ## 9. Engineering process
 

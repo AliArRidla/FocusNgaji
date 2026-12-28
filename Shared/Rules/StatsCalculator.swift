@@ -31,7 +31,7 @@ enum StatsPeriod: String, CaseIterable, Sendable {
 
 /// Everything the summary shows for one period.
 struct StatsSummary: Equatable, Sendable {
-    /// Focused seconds of every counted session, pauses excluded (T-03).
+    /// Focused seconds of every counted session (T-03).
     var focusedSeconds: Int = 0
     /// Counted sessions in the period.
     var sessionCount: Int = 0

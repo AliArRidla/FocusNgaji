@@ -2,30 +2,30 @@
 //  SessionClock.swift
 //  FocusNgaji
 //
-//  Effective focused time for a session, always excluding paused time
-//  (DECISIONS.md T-03, S-06).
+//  Effective focused time for a session (DECISIONS.md T-03).
 //
-//  The engine keeps `elapsedSeconds` accumulated only while the session is
-//  running; this type turns that number plus "when did the current run start"
-//  into the time that actually counts.
+//  v1 has no pause (S-06): a session starts, runs, and stops. The engine
+//  accumulates `elapsedSeconds` while the session runs; this type turns that
+//  number plus "when did the current run begin" into the time that counts.
 //
 
 import Foundation
 
 enum SessionClock {
-    /// Focused seconds so far, never counting paused time.
+    /// Focused seconds so far: time already recorded plus the time since the
+    /// current run began.
     ///
     /// - Parameters:
-    ///   - recorded: `session.elapsedSeconds`, accumulated by the engine while
-    ///     running and frozen on pause.
-    ///   - runningSince: When the current uninterrupted run began. `nil` while
-    ///     paused or after the session finished, in which case only `recorded`
-    ///     counts.
+    ///   - recorded: `session.elapsedSeconds`, accumulated before the current
+    ///     run (for a session that has only run once, `0`).
+    ///   - runningSince: When the current uninterrupted run began. `nil` when
+    ///     no run is in progress (or after the session finished), in which
+    ///     case only `recorded` counts.
     ///   - now: Evaluation time.
     static func focusedSeconds(recorded: Int, runningSince: Date?, now: Date) -> Int {
         guard let runningSince else { return max(0, recorded) }
-        let sinceResume = max(0, Int(now.timeIntervalSince(runningSince)))
-        return max(0, recorded) + sinceResume
+        let sinceStart = max(0, Int(now.timeIntervalSince(runningSince)))
+        return max(0, recorded) + sinceStart
     }
 
     /// The same, for a stored session.
