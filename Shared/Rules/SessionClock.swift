@@ -47,6 +47,17 @@ enum SessionClock {
         return max(0, session.plannedMinutes * 60)
     }
 
+    /// Focused seconds recorded when a session ends at `endedAt`.
+    ///
+    /// Time from `startDate` to the end, never negative and never more than a
+    /// countdown's planned length (a session that finishes, or rings past its
+    /// `endDate`, records its planned time, not more). Stopwatches are uncapped.
+    static func elapsedSeconds(for session: FocusSession, endedAt: Date) -> Int {
+        let ran = max(0, Int(endedAt.timeIntervalSince(session.startDate)))
+        guard let planned = plannedSeconds(for: session) else { return ran }
+        return min(ran, planned)
+    }
+
     /// Seconds left on a running countdown, rounded up so the timer shows
     /// `25:00` rather than `24:59` at the start. `nil` for a stopwatch or a
     /// session without a planned end.
