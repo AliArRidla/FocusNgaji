@@ -27,3 +27,42 @@ func makeIsolatedDefaults() throws -> (defaults: UserDefaults, suiteName: String
     defaults.removePersistentDomain(forName: suiteName)
     return (defaults, suiteName)
 }
+
+/// Fixed UTC Gregorian calendar (weeks start Monday) so rule tests never
+/// depend on the host's time zone or locale (ARCHITECTURE.md §10).
+func makeRuleCalendar() -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+    calendar.firstWeekday = 2
+    return calendar
+}
+
+/// A detached `FocusSession` for the pure-rule tests: no store, no context,
+/// just the fields the rules read.
+func makeRuleSession(
+    sessionID: UUID = UUID(),
+    categoryID: UUID = UUID(),
+    startDate: Date,
+    endDate: Date? = nil,
+    plannedMinutes: Int = 25,
+    isStopwatch: Bool = false,
+    isManual: Bool = false,
+    status: SessionStatus = .completed,
+    stopReason: StopReason? = nil,
+    completedDate: Date? = nil,
+    elapsedSeconds: Int = 0
+) -> FocusSession {
+    FocusSession(
+        sessionID: sessionID,
+        categoryID: categoryID,
+        startDate: startDate,
+        endDate: endDate,
+        plannedMinutes: plannedMinutes,
+        isStopwatch: isStopwatch,
+        isManual: isManual,
+        status: status,
+        stopReason: stopReason,
+        completedDate: completedDate,
+        elapsedSeconds: elapsedSeconds
+    )
+}

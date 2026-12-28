@@ -59,6 +59,7 @@ FocusNgaji/
 ├── FocusNgajiWidget/            Widget extension sources
 ├── Shared/                      Code compiled into the app and widget extension
 │   ├── Models/                  SwiftData models, enums, default category seeds
+│   ├── Rules/                   Pure domain rules (no UIKit/SpriteKit imports)
 │   └── Settings/                AppSettings wrapper over UserDefaults
 ├── FocusNgajiTests/             Swift Testing unit tests
 ├── Config/                      Info.plist, entitlements
@@ -106,7 +107,7 @@ and manual entries.
 | `pausedRemainingSeconds` | `Int?` | Set while paused; `nil` otherwise. |
 
 Tomatoes are **derived**, not stored as objects: `TomatoRules` maps a session to
-`.full(color)`, `.partial` (yellow), or `.none`, and `TomatoPileProvider` selects the sessions
+`.full` (category colour), `.partial` (yellow), or `.none`, and `TomatoPileProvider` selects the sessions
 visible for the chosen range (today / week / month).
 
 ### Settings
@@ -132,6 +133,11 @@ pile. `BreakPlanner` holds transient state (remaining seconds, whether a long br
 and schedules its own AlarmKit countdown + Live Activity while running.
 
 ## 4. Domain rules
+
+All rules live in `Shared/Rules/` as plain Swift enums (and the one stateful `struct`,
+`BreakPlanner`). They import nothing beyond Foundation/CoreGraphics, so the same code runs in
+the app, the widget extension, and the unit tests — and every rule is testable without a
+store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 
 | Rule | Owner | Tests |
 |------|-------|-------|
