@@ -114,6 +114,45 @@ struct SessionClockTests {
 
         #expect(SessionClock.remainingSeconds(for: session) == nil)
     }
+
+    @Test func elapsedSecondsAtTheEndIsTimeSinceStartCappedAtThePlannedLength() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let session = makeRuleSession(
+            startDate: start,
+            endDate: start.addingTimeInterval(25 * 60),
+            plannedMinutes: 25,
+            status: .running
+        )
+
+        #expect(SessionClock.elapsedSeconds(for: session, endedAt: start.addingTimeInterval(600)) == 600)
+        #expect(SessionClock.elapsedSeconds(for: session, endedAt: start.addingTimeInterval(25 * 60)) == 25 * 60)
+        // An alarm left ringing past the end does not add extra focus time.
+        #expect(SessionClock.elapsedSeconds(for: session, endedAt: start.addingTimeInterval(40 * 60)) == 25 * 60)
+    }
+
+    @Test func elapsedSecondsIsNeverNegative() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let session = makeRuleSession(
+            startDate: start,
+            endDate: start.addingTimeInterval(25 * 60),
+            plannedMinutes: 25,
+            status: .running
+        )
+
+        #expect(SessionClock.elapsedSeconds(for: session, endedAt: start.addingTimeInterval(-30)) == 0)
+    }
+
+    @Test func elapsedSecondsForAStopwatchIsNotCapped() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let session = makeRuleSession(
+            startDate: start,
+            plannedMinutes: 0,
+            isStopwatch: true,
+            status: .running
+        )
+
+        #expect(SessionClock.elapsedSeconds(for: session, endedAt: start.addingTimeInterval(75 * 60)) == 75 * 60)
+    }
 }
 
 // MARK: - BreakPlanner

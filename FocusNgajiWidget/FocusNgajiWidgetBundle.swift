@@ -62,5 +62,6 @@ struct FocusNgajiPlaceholderWidget: Widget {
 struct FocusNgajiWidgetBundle: WidgetBundle {
     var body: some Widget {
         FocusNgajiPlaceholderWidget()
+        FocusAlarmLiveActivity()
     }
 }

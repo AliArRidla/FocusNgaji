@@ -143,7 +143,7 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 | Which tomato a session earns (full / yellow / none) | `TomatoRules` | Yes |
 | Tomato size from planned minutes (Dzikr curve) | `TomatoSize` | Yes |
 | Whether the next break is short or long | `BreakPlanner` (count of completed sessions since the last long break) | Yes |
-| Effective focused time of a session (recorded + time since the current run began) | `SessionClock` | Yes |
+| Effective focused time of a session (recorded + time since the current run began; elapsed at end capped at the planned length) | `SessionClock` | Yes |
 | Aggregations: minutes per category per period | `StatsCalculator` | Yes |
 | Weekly timeline blocks for the calendar | `TimelineBuilder` | Yes |
 | Streak: consecutive days with ≥ 1 completed session or manual entry | `StreakCalculator` | Yes |
@@ -152,26 +152,44 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 ## 5. Session engine
 
 `FocusSessionController` (adapted from Dzikr Tracking) is the single source of truth for the
-running session:
+running session (`FocusNgaji/Session/FocusSessionController.swift`). It is `@Observable` and
+`@MainActor`. AlarmKit sits behind the `AlarmScheduling` protocol (`AlarmScheduler` is the
+real implementation), and the clock, calendar, and `UserDefaults` are injectable, so every
+state transition is unit-testable (`FocusSessionControllerTests`).
 
-- **Start** — request AlarmKit authorization if needed, schedule countdown, insert a `running`
-  `FocusSession`, show the focus screen.
+- **Start** — request AlarmKit authorization if needed, schedule the countdown with a
+  `FocusAlarmMetadata` snapshot (session id, category id/name/colour, planned minutes,
+  today's completed count and minutes) and the category colour as the alarm tint, insert a
+  `running` `FocusSession`, and show the focus screen. A countdown always has a planned
+  length; stopwatch (`minutes == 0`) is rejected with a message until #9.
 - **No pause (S-06)** — sessions only start and stop. The focus screen and Live Activity
   expose no pause control and the AlarmKit countdown keeps `pauseButton` nil. Leaving a
   session mid-way — alarm cancelled, End tapped in the Live Activity, or the alarm missing on
-  relaunch before `endDate` — ends it immediately as a stop: status `interrupted`, treated
-  exactly like `stopped` for tomatoes and statistics (T-07: yellow from 5 minutes up, never
-  full). `elapsedSeconds` is frozen at the moment the session ends.
+  relaunch before `endDate` — ends it immediately as a stop: `interrupted`, or `stopped` /
+  `userStopped` when the user ended it, treated exactly like `stopped` for tomatoes and
+  statistics (T-07: yellow from 5 minutes up, never full). `elapsedSeconds` is frozen at the
+  moment the session ends via `SessionClock.elapsedSeconds(for:endedAt:)`: time since
+  `startDate`, capped at the planned length.
+- **End from the Live Activity** — `EndFocusIntent` cancels (or stops, when already alerting)
+  the alarm and records the session id plus the tap time through `FocusEndSignal` in
+  `UserDefaults`. When the engine sees the alarm gone — alarm update, foreground reconcile, or
+  restore, even after `endDate` — it consumes the signal and closes the session as
+  `stopped` / `userStopped`, with elapsed time up to the tap.
 - **Extend (+5 min)** — cancel + reschedule the alarm (AlarmKit has no update call) with
   `remaining + 5 minutes` and update `endDate` / `plannedMinutes`.
-- **Complete** — AlarmKit alarm fires or the app reconciles on foreground: mark `completed`,
-  award the tomato once, then offer a break.
-- **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped`, record
-  elapsed time, compute yellow tomato.
-- **Restore** — on launch, reconcile the `running` session with AlarmKit (same strategy as
-  Dzikr Tracking): alarm `.countdown`/`.scheduled` → keep running; `.alerting` → wait for the
-  user to stop; alarm gone → `completed` if `endDate <= now`, otherwise `interrupted` (a stop,
-  T-07).
+- **Complete** — AlarmKit alarm fires or the app reconciles on foreground: mark `completed`
+  / `timeUp`, award the tomato once (`tomatoSpawned`, `onSessionCompleted`), then offer a
+  break. While the alarm is still ringing past `endDate`, the focus screen waits for the
+  user to stop it; AlarmKit dropping the alarm then completes the session.
+- **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped` /
+  `userStopped`, record elapsed time, compute yellow tomato.
+- **Restore** — on launch (`restoreActiveSession()`, from the root view's `.task`) reconcile
+  the stored `running` session with AlarmKit (same strategy as Dzikr Tracking): alarm
+  `.countdown`/`.scheduled` → keep running; `.alerting` → keep the focus screen up until the
+  user stops the alarm, then complete; alarm gone → `completed` if `endDate <= now`,
+  otherwise `interrupted` (a stop, T-07). A pending Live Activity end signal wins over the
+  `endDate` check. Extra running sessions are closed as `interrupted` and orphan alarms are
+  cancelled. `reconcile()` repeats the check whenever the app becomes active.
 
 ## 6. Home & navigation
 
@@ -215,7 +233,10 @@ running session:
 ## 9. Widgets, Live Activity & Intents
 
 - **Live Activity + Dynamic Island** — running focus/break countdown, progress, daily
-  completed count, end intent, adapted from `DzikrAlarmLiveActivity`.
+  completed count, end intent, adapted from `DzikrAlarmLiveActivity`. The baseline focus
+  alarm card already ships with the engine (#8): lock-screen countdown in the category tint
+  with an End button, and compact/minimal/expanded Dynamic Island states; progress, daily
+  totals, and breaks arrive with #22.
 - **Lock Screen widget** — today's tomatoes and total focus minutes.
 - **Home Screen widget** — interactive: start the selected category's session via an
   `AppIntent`, plus a tomato/streak glance.
@@ -227,7 +248,10 @@ running session:
   planner, session clock, stats aggregation, timeline builder, streak, manual entries — plus
   persistence: model defaults and round-trips, `AppSettings` defaults/fallbacks, and
   idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
-  and an isolated `UserDefaults` suite (`TestSupport.swift`).
+  and an isolated `UserDefaults` suite (`TestSupport.swift`). The session engine is tested
+  the same way with a fake `AlarmScheduling`, a hand-moved clock, and an isolated defaults
+  suite: start, stop, complete-once, Live Activity end signal, and every restore case
+  (`FocusSessionControllerTests`).
 - **Manual test plans** for hardware-bound features documented in PRs: AlarmKit alerts with
   the app killed, Live Activity/Dynamic Island, Screen Time shielding, accelerometer physics,
   widget taps.
