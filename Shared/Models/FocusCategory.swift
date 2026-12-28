@@ -1,5 +1,5 @@
 //
-//  Category.swift
+//  FocusCategory.swift
 //  FocusNgaji
 //
 //  Created by Ali on 26/12/26.
@@ -14,7 +14,7 @@ import SwiftData
 /// and migration-friendly for a future sync (DECISIONS.md P-04). No
 /// `@Attribute(.unique)` for the same reason — `id` is unique by construction.
 @Model
-final class Category {
+final class FocusCategory {
     /// Stable identity for widgets, intents, and future sync.
     var id: UUID = UUID()
     /// Localizable default at seed time; user renames are stored as-is.

@@ -5,8 +5,9 @@
 //  Covers the SwiftData models (ARCHITECTURE.md §3), the typed enum accessors,
 //  and the one-time seeding of the four built-in categories (S-02, V-03).
 //
-//  `FocusNgaji.Category` is qualified because the Objective-C runtime also
-//  exports a `Category` type into every file that imports Foundation.
+//  The model is named `FocusCategory` rather than `Category` because the
+//  Objective-C runtime exports a `Category` type into every file importing
+//  Foundation, which makes the bare name ambiguous in this target.
 //
 
 import Foundation
@@ -17,10 +18,10 @@ import UIKit
 
 // MARK: - Category
 
-struct CategoryModelTests {
+struct FocusCategoryModelTests {
 
     @Test func initializerDefaultsMatchArchitecture() {
-        let category = FocusNgaji.Category(name: "Tilawah")
+        let category = FocusCategory(name: "Tilawah")
 
         #expect(category.focusMinutes == 25)
         #expect(category.isArchived == false)
@@ -30,8 +31,8 @@ struct CategoryModelTests {
     }
 
     @Test func eachCategoryGetsItsOwnIdentity() {
-        let first = FocusNgaji.Category(name: "Tilawah")
-        let second = FocusNgaji.Category(name: "Hafalan")
+        let first = FocusCategory(name: "Tilawah")
+        let second = FocusCategory(name: "Hafalan")
 
         #expect(first.id != second.id)
     }
@@ -42,7 +43,7 @@ struct CategoryModelTests {
         let id = UUID()
 
         context.insert(
-            FocusNgaji.Category(
+            FocusCategory(
                 id: id,
                 name: "Tafsir",
                 colorHex: "#C9A45C",
@@ -54,7 +55,7 @@ struct CategoryModelTests {
         )
         try context.save()
 
-        let stored = try #require(try context.fetch(FetchDescriptor<FocusNgaji.Category>()).first { $0.id == id })
+        let stored = try #require(try context.fetch(FetchDescriptor<FocusCategory>()).first { $0.id == id })
         #expect(stored.name == "Tafsir")
         #expect(stored.colorHex == "#C9A45C")
         #expect(stored.systemImage == "lightbulb")
@@ -260,7 +261,7 @@ struct DefaultCategoriesSeedingTests {
         #expect(settings.didSeedCategories == true)
 
         let stored = try container.mainContext.fetch(
-            FetchDescriptor<FocusNgaji.Category>(sortBy: [SortDescriptor(\.sortOrder)])
+            FetchDescriptor<FocusCategory>(sortBy: [SortDescriptor(\.sortOrder)])
         )
         #expect(stored.count == 4)
         #expect(stored.map(\.name) == ["Tilawah", "Hafalan", "Murajaah", "Tafsir"])
@@ -278,10 +279,10 @@ struct DefaultCategoriesSeedingTests {
         let settings = AppSettings(defaults: defaults)
 
         let firstInserted = try DefaultCategories.seedIfNeeded(in: container.mainContext, settings: settings)
-        let idsAfterFirstRun = try container.mainContext.fetch(FetchDescriptor<FocusNgaji.Category>()).map(\.id).sorted { $0.uuidString < $1.uuidString }
+        let idsAfterFirstRun = try container.mainContext.fetch(FetchDescriptor<FocusCategory>()).map(\.id).sorted { $0.uuidString < $1.uuidString }
 
         let secondInserted = try DefaultCategories.seedIfNeeded(in: container.mainContext, settings: settings)
-        let idsAfterSecondRun = try container.mainContext.fetch(FetchDescriptor<FocusNgaji.Category>()).map(\.id).sorted { $0.uuidString < $1.uuidString }
+        let idsAfterSecondRun = try container.mainContext.fetch(FetchDescriptor<FocusCategory>()).map(\.id).sorted { $0.uuidString < $1.uuidString }
 
         #expect(firstInserted == 4)
         #expect(secondInserted == 0)
@@ -299,7 +300,7 @@ struct DefaultCategoriesSeedingTests {
         let inserted = try DefaultCategories.seedIfNeeded(in: container.mainContext, settings: settings)
 
         #expect(inserted == 0)
-        #expect(try container.mainContext.fetchCount(FetchDescriptor<FocusNgaji.Category>()) == 0)
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<FocusCategory>()) == 0)
         #expect(settings.didSeedCategories == true)
     }
 
@@ -311,7 +312,7 @@ struct DefaultCategoriesSeedingTests {
         let settings = AppSettings(defaults: defaults)
 
         try DefaultCategories.seedIfNeeded(in: context, settings: settings)
-        for category in try context.fetch(FetchDescriptor<FocusNgaji.Category>()) {
+        for category in try context.fetch(FetchDescriptor<FocusCategory>()) {
             context.delete(category)
         }
         try context.save()
@@ -319,7 +320,7 @@ struct DefaultCategoriesSeedingTests {
         let inserted = try DefaultCategories.seedIfNeeded(in: context, settings: settings)
 
         #expect(inserted == 0)
-        #expect(try context.fetchCount(FetchDescriptor<FocusNgaji.Category>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<FocusCategory>()) == 0)
     }
 
     @Test func restoresFlagWithoutDuplicatingWhenStoreAlreadyHasCategories() throws {
@@ -329,13 +330,13 @@ struct DefaultCategoriesSeedingTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)
 
-        context.insert(FocusNgaji.Category(name: "Custom", colorHex: "#123456", systemImage: "star", sortOrder: 0))
+        context.insert(FocusCategory(name: "Custom", colorHex: "#123456", systemImage: "star", sortOrder: 0))
         try context.save()
 
         let inserted = try DefaultCategories.seedIfNeeded(in: context, settings: settings)
 
         #expect(inserted == 0)
         #expect(settings.didSeedCategories == true)
-        #expect(try context.fetch(FetchDescriptor<FocusNgaji.Category>()).map(\.name) == ["Custom"])
+        #expect(try context.fetch(FetchDescriptor<FocusCategory>()).map(\.name) == ["Custom"])
     }
 }

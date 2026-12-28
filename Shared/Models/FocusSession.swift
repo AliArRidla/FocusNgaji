@@ -18,7 +18,7 @@ import SwiftData
 final class FocusSession {
     /// Also used as the AlarmKit alarm id.
     var sessionID: UUID = UUID()
-    /// Reference to `Category.id` (plain UUID, no `@Relationship`).
+    /// Reference to `FocusCategory.id` (plain UUID, no `@Relationship`).
     var categoryID: UUID = UUID()
     var startDate: Date = Date()
     /// Planned end, recomputed on pause/extend. `nil` while a stopwatch runs.

@@ -14,8 +14,7 @@ import Testing
 /// Creates a fresh in-memory SwiftData container holding the app's models.
 func makeInMemoryContainer() throws -> ModelContainer {
     let configuration = ModelConfiguration(UUID().uuidString, isStoredInMemoryOnly: true)
-    // `FocusNgaji.Category` is qualified to avoid a clash with the ObjC runtime's `Category`.
-    return try ModelContainer(for: FocusNgaji.Category.self, FocusSession.self, configurations: configuration)
+    return try ModelContainer(for: FocusCategory.self, FocusSession.self, configurations: configuration)
 }
 
 /// Creates an isolated `UserDefaults` suite plus its name for cleanup.

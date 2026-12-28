@@ -21,7 +21,7 @@ flowchart LR
         BLK[Screen Time shield] --> E
     end
     subgraph Shared["Compiled into app + widget"]
-        M[FocusSession / Category models]
+        M[FocusSession / FocusCategory models]
         AM[Alarm metadata]
         INT[App Intents]
     end
@@ -67,7 +67,10 @@ FocusNgaji/
 
 ## 3. Data model (SwiftData)
 
-### `Category`
+### `FocusCategory`
+
+The model is named `FocusCategory` (not `Category`) so the bare name never collides with the
+`Category` type the Objective-C runtime exports into every file that imports Foundation.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -89,7 +92,7 @@ and manual entries.
 | Field | Type | Notes |
 |-------|------|-------|
 | `sessionID` | `UUID` | Also used as the AlarmKit alarm id. |
-| `categoryID` | `UUID` | Reference to `Category.id`. |
+| `categoryID` | `UUID` | Reference to `FocusCategory.id`. |
 | `startDate` | `Date` | |
 | `endDate` | `Date?` | Planned end, recomputed on pause/extend. |
 | `plannedMinutes` | `Int` | 0 for stopwatch. |
@@ -121,9 +124,6 @@ not the row count, makes seeding idempotent: deleting every category later does 
 seeds back, and a store that already holds categories while the flag was lost is left
 untouched with the flag restored. `FocusNgajiApp.init` calls it right after creating the
 `ModelContainer`.
-
-In `FocusNgajiTests`, the model is written `FocusNgaji.Category` because the Objective-C
-runtime also exports a `Category` type into any file importing Foundation.
 
 ### Break state
 
