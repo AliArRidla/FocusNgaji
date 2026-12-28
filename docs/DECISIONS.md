@@ -46,6 +46,7 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 | T-04 | Statistics: time per category by day/week/month/year, total tomatoes, and a **gentle streak** (any day with at least one completed session). | No punitive "streak lost" UI. |
 | T-05 | History: weekly calendar with colored session blocks, week navigation, session list, session detail. | Timeline blocks and the list describe the same sessions. |
 | T-06 | Manual time entry is in v1. | Category, date & start time, duration. Counts as a completed session for statistics, streak, and tomatoes. |
+| T-07 | Session status maps to the tomato outcome: `completed` → full, `stopped`/`interrupted` → yellow from 5 min (else none), `running` → none; paused time is excluded everywhere. | `interrupted` behaves exactly like `stopped`. Running sessions are excluded from statistics and the timeline until they end. Implemented in `TomatoRules`/`SessionClock`. |
 
 ## 4. Home & navigation
 
@@ -92,7 +93,7 @@ audio/murottal · monetization · iCloud data export.
 
 | ID | Question | Where it gets settled |
 |----|----------|-----------------------|
-| O-01 | How does stopping a **stopwatch** session count for tomatoes (full vs. yellow vs. none)? | Resolved in the tomato-rules issue (M2). |
+| O-01 | How does stopping a **stopwatch** session count for tomatoes (full vs. yellow vs. none)? | **Resolved** in M1-5 (issue #6): a stopwatch can only ever be stopped, so it earns a yellow tomato from 5 minutes up and never a full one — the `completed → full` branch is unreachable for stopwatches. `TomatoRules` + tests. |
 | O-02 | Exact behavior of pause across app termination and AlarmKit limitations. | Validated by a technical spike in M2. |
 
 ## 9. Engineering process
