@@ -37,9 +37,11 @@ struct HomeView: View {
     @State private var showStopwatchNotice = false
 
     // Initial size only; `.resizeFill` makes the scene follow SpriteView.
+    // Deliberately smaller than the readiness threshold in `TomatoScene` so
+    // the pile is not spawned until the scene has the real screen size.
     @State private var gameScene: TomatoScene = {
         let scene = TomatoScene()
-        scene.size = CGSize(width: 393, height: 852)
+        scene.size = CGSize(width: 300, height: 250)
         scene.scaleMode = .resizeFill
         return scene
     }()
