@@ -142,6 +142,7 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 |------|-------|-------|
 | Which tomato a session earns (full / yellow / none) | `TomatoRules` | Yes |
 | Tomato size from planned minutes (Dzikr curve) | `TomatoSize` | Yes |
+| Which finished sessions appear in the Home pile for today / week / month, with resolved colour and radius | `TomatoPileProvider` | Yes |
 | Whether the next break is short or long | `BreakPlanner` (count of completed sessions since the last long break) | Yes |
 | Effective focused time of a session (recorded + time since the current run began; elapsed at end capped at the planned length) | `SessionClock` | Yes |
 | Aggregations: minutes per category per period | `StatsCalculator` | Yes |
@@ -193,18 +194,35 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 
 ## 6. Home & navigation
 
-- **`TomatoScene` (SpriteKit)** — port of Dzikr's `GameScene`: full-screen edge loop, dynamic
-  tomatoes, accelerometer-driven gravity, impact haptics, tap handling. Changes: tomato color
-  from category, pile contents from `TomatoPileProvider`, drag/throw interaction, and pausing
-  for navigation.
-- **Home overlays (SwiftUI)** — duration label (tap → `DurationPickerView`), category
-  selector label under the timer (tap opens the picker with the horizontal category chips),
-  and the Start button at 25% from the bottom, floating above the tomato pile.
-- **`PagerCanvas`** — four pages navigated by `DragGesture`: Home at the center, weekly
-  calendar to the right, summary below, settings to the left. Non-home pages carry a back
-  arrow. Because vertical drags belong to the canvas, gesture recognition on the home page is
-  limited to the scene itself; the canvas is updated via a deliberate swipe outside the
-  tomato pile's touch targets.
+- **`TomatoScene` (SpriteKit, `Home/TomatoScene.swift`)** — port of Dzikr's `GameScene`:
+  transparent full-screen scene over the Home gradient, edge loop, dynamic tomatoes,
+  accelerometer-driven gravity (60 Hz, 5× tilt), Dzikr's soft impact haptics, and drag/throw
+  gestures (drag pauses the body, release applies its velocity). `TomatoNode` draws each
+  tomato procedurally in the category colour — or yellow for stopped/interrupted sessions
+  from five minutes up (T-02) — with a highlight, leaf, and stem, sized by `TomatoSize`.
+  `reload(with:)` diffs `TomatoPileProvider` items by session id: a newly finished session
+  spawns once from the top, removed sessions are dropped, and existing nodes are not
+  disturbed. `setActive(_:)` pauses the scene and stops accelerometer updates whenever Home
+  is hidden (duration/category picker, preparing, focus screen) or the app leaves the
+  foreground.
+- **`HomeView` overlays (SwiftUI)** — the large rounded duration in `Palette.timer` (92 pt,
+  centred around 34% of the screen height; tap → `DurationPickerView`), the single category
+  selector underneath (colour dot + `ink` name + chevron; tap → `CategoryPickerView` with
+  horizontally scrollable `CategoryChip`s), and `PrimaryCapsuleButton("Start Focus")` at
+  25% from the bottom floating above the pile (H-03). The selected category's
+  `focusMinutes` drives the label; a picker change is stored back on that category (H-04).
+  No navigation hints on Home (H-05). `HomePlaceholderView` is retired.
+- **`DurationPickerView`** — full-screen flat-`canvas` overlay ported from Dzikr's ruler:
+  0 (stopwatch) and 5…180 in 5-minute steps, snapping, per-minute selection haptics, a
+  `TomatoSize` preview in the category tint, a stopwatch explanation at 0, and Done at the
+  same 25% position as Start. VoiceOver exposes it as an adjustable control.
+- **`CategoryPickerView`** — full-screen flat-`canvas` overlay; selecting a chip persists
+  `AppSettings.selectedCategoryID` and closes the picker.
+- **`PagerCanvas`** (planned, #16) — four pages navigated by `DragGesture`: Home at the
+  centre, weekly calendar to the right, summary below, settings to the left. Non-home pages
+  carry a back arrow. Because vertical drags belong to the canvas, gesture recognition on
+  the home page is limited to the scene itself; the canvas is updated via a deliberate swipe
+  outside the tomato pile's touch targets.
 
 ## 7. Design system
 
@@ -225,6 +243,11 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   progress bar, ramping haptics, VoiceOver action), a plain Stop pill for stopwatches (S-08),
   and a "Time's up" notice while a finished alarm is still ringing. No back button, pause
   control, or music/audio icon (S-06, S-10).
+- Home and its pickers (`HomeView`, `Home/`): gradient background, `Palette.timer` numerals,
+  selector in `ink` with a category-colour dot, procedural tomatoes in category colours or
+  yellow `#E9B44C`; the duration ruler keeps its selected numeral in `ink` (category colours
+  never carry text, V-05) with a `tomato` centre marker, and both pickers sit on flat
+  `canvas` (V-08).
 - `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)
