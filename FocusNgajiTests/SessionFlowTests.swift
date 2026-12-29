@@ -269,4 +269,138 @@ struct ManualEntryFactoryTests {
 
         #expect(session.elapsedSeconds == 60)
     }
+
+    @Test func rejectsEntriesAboveTheDurationCeiling() throws {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(ManualEntryFactory.minimumMinutes == 1)
+        #expect(ManualEntryFactory.maximumMinutes == 600)
+        #expect(ManualEntryFactory.makeSession(categoryID: UUID(), start: start, durationMinutes: 601) == nil)
+        #expect(ManualEntryFactory.makeSession(categoryID: UUID(), start: start, durationMinutes: 10_000) == nil)
+
+        let longest = try #require(
+            ManualEntryFactory.makeSession(categoryID: UUID(), start: start, durationMinutes: 600)
+        )
+        #expect(longest.elapsedSeconds == 600 * 60)
+        #expect(longest.plannedMinutes == 600)
+    }
+
+    // MARK: Validation (#18)
+
+    @Test func validationAcceptsAWellFormedEntry() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let categoryID = UUID()
+
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: now.addingTimeInterval(-600),
+                durationMinutes: 25,
+                now: now
+            ).isEmpty
+        )
+        // A start time exactly "now" is not in the future.
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: now,
+                durationMinutes: 25,
+                now: now
+            ).isEmpty
+        )
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: now.addingTimeInterval(-60),
+                durationMinutes: ManualEntryFactory.minimumMinutes,
+                now: now
+            ).isEmpty
+        )
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: now.addingTimeInterval(-60),
+                durationMinutes: ManualEntryFactory.maximumMinutes,
+                now: now
+            ).isEmpty
+        )
+    }
+
+    @Test func validationRequiresACategory() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: nil,
+                start: now.addingTimeInterval(-600),
+                durationMinutes: 25,
+                now: now
+            ) == [.missingCategory]
+        )
+    }
+
+    @Test func validationRequiresAWholeDurationInsideBounds() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let categoryID = UUID()
+        let start = now.addingTimeInterval(-600)
+
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: start,
+                durationMinutes: nil,
+                now: now
+            ) == [.invalidDuration]
+        )
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: start,
+                durationMinutes: 0,
+                now: now
+            ) == [.invalidDuration]
+        )
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: start,
+                durationMinutes: -5,
+                now: now
+            ) == [.invalidDuration]
+        )
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: categoryID,
+                start: start,
+                durationMinutes: 601,
+                now: now
+            ) == [.durationTooLong]
+        )
+    }
+
+    @Test func validationRejectsAFutureStart() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        #expect(
+            ManualEntryFactory.validationErrors(
+                categoryID: UUID(),
+                start: now.addingTimeInterval(1),
+                durationMinutes: 25,
+                now: now
+            ) == [.startInFuture]
+        )
+    }
+
+    @Test func validationReportsEveryProblemAtOnce() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let errors = ManualEntryFactory.validationErrors(
+            categoryID: nil,
+            start: now.addingTimeInterval(60),
+            durationMinutes: 0,
+            now: now
+        )
+
+        #expect(errors == [.missingCategory, .invalidDuration, .startInFuture])
+    }
 }

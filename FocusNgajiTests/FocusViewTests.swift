@@ -45,4 +45,23 @@ struct FocusTimeFormatterTests {
         #expect(FocusTimeFormatter.spokenString(forSeconds: 60) == "1 minute")
         #expect(FocusTimeFormatter.spokenString(forSeconds: 60 * 60 + 60) == "1 hour 1 minute")
     }
+
+    @Test func shortDurationUsesCompactUnits() {
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 0) == "0 s")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 1) == "1 s")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 59) == "59 s")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 60) == "1 m")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 25 * 60) == "25 m")
+        // Leftover seconds under a minute are dropped, never rounded up.
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 59 * 60 + 59) == "59 m")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 60 * 60) == "1 h")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 60 * 60 + 60) == "1 h 1 m")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 90 * 60) == "1 h 30 m")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: 10 * 60 * 60) == "10 h")
+    }
+
+    @Test func shortDurationClampsNegativeSeconds() {
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: -1) == "0 s")
+        #expect(FocusTimeFormatter.shortDuration(forSeconds: -900) == "0 s")
+    }
 }
