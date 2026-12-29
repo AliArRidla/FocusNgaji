@@ -147,8 +147,10 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 | Effective focused time of a session (recorded + time since the current run began; elapsed at end capped at the planned length) | `SessionClock` | Yes |
 | Aggregations: minutes per category per period | `StatsCalculator` | Yes |
 | Weekly timeline blocks for the calendar | `TimelineBuilder` | Yes |
+| Calendar week: seven day columns, day-clipped blocks, week sessions, week navigation and localized title | `WeekTimeline` | Yes |
+| Overlap lanes and day fractions for one timeline column | `DayBlockLayout` (app target) | Yes |
 | Streak: consecutive days with ≥ 1 completed session or manual entry | `StreakCalculator` | Yes |
-| Manual entries count as completed sessions | `ManualEntryFactory` | Yes |
+| Manual entries count as completed sessions; form validation (category required, 1–600 min, start not in the future) | `ManualEntryFactory` | Yes |
 
 ## 5. Session engine
 
@@ -244,10 +246,37 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   VoiceOver actions on the container.
 - **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for non-home
   pages: flat `canvas` background (V-08), a `CircleIconButton` back arrow ("Back to Home",
-  H-06), the `Typography.screenTitle` title with a short subtitle, and a scrolling content
-  column with safe-area padding. `CalendarPage`, `SummaryPage`, and `SettingsPage` currently
-  use it with a "coming soon" card; #17/#19/#20 replace the card with the real pages.
-  The Home scene is paused while any non-home page is showing (`setActive(false)`).
+  H-06), an optional trailing `accessory` on the back-arrow row (the calendar's "+" button),
+  the `Typography.screenTitle` title with a short subtitle, and a scrolling content column
+  with safe-area padding. `CalendarPage` uses it with the "+" accessory; `SummaryPage` and
+  `SettingsPage` still use it with a "coming soon" card until #19/#20. The Home scene is
+  paused while any non-home page is showing (`setActive(false)`).
+- **Weekly calendar** (`CalendarPage`, `WeekTimelineView`, `DayBlockLayout`,
+  `SessionDetailView`, `ManualEntryView`, `CalendarFormatting`; #17, #18, T-05, T-06) —
+  `WeekTimeline` builds the week containing a date with the locale's week start: seven
+  `CalendarDay` columns with blocks clipped to each day (a session crossing midnight fills
+  the end of one column and the start of the next) plus `WeekSession`s once for the list and
+  detail, carrying status, tomato outcome, planned minutes, and the manual flag. Running
+  sessions stay out (`TimelineBuilder`). `CalendarPage` defaults to the current week and
+  navigates with previous/next `CircleIconButton`s, a localized title
+  ("Dec 28, 2026 – Jan 3, 2027"), a session/time summary, and a "This week" pill when
+  viewing another week. `WeekTimelineView` draws a 24-hour axis (28 pt per hour, every third
+  hour labelled) with day headers (today marked by a `tomato` dot), a neutral `surface`
+  timeline card holding neutral `panel` blocks with a category-colour leading bar and `ink`
+  text (V-05, V-09), a legend of the week's categories, and VoiceOver labels per block.
+  `DayBlockLayout` splits overlapping blocks in a day into equal lanes, keeps zero-length
+  blocks visible (minimum height 10 pt), and is deterministic. The session list below shows
+  each block once with category dot and name, short date and time range, compact duration
+  (`FocusTimeFormatter.shortDuration`), status (or "Manual entry"), and a `TomatoDot`
+  (full tomato, yellow `#E9B44C`, or hollow ring). Tapping a block or row presents
+  `SessionDetailView` (category, full date, time range, focused and planned durations,
+  status, source, tomato). The "+" button presents `ManualEntryView`: category chips, date
+  and start-time pickers, duration field, inline validation messages after a save attempt,
+  and a full-width Save button. On save the form calls
+  `ManualEntryFactory.makeSession` (status `.completed`, `isManual = true`, full tomato),
+  inserts it into SwiftData, jumps to the entry's week, and dismisses; `@Query` in
+  `CalendarPage` and `HomeView` refreshes the calendar, statistics, streak, and pile
+  immediately.
 
 ## 7. Design system
 
@@ -273,6 +302,11 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   yellow `#E9B44C`; the duration ruler keeps its selected numeral in `ink` (category colours
   never carry text, V-05) with a `tomato` centre marker, and both pickers sit on flat
   `canvas` (V-08).
+- Weekly calendar (`CalendarPage`, `Calendar/`): the timeline card sits on `Palette.surface`
+  so its blocks read as neutral `Palette.panel` cards with a category-colour leading bar and
+  `ink` text (V-09); category colours appear only as bar/dot fills, never behind text
+  (V-05). Grid lines use `Palette.line` at low opacity, hour labels `inkSoft`, today's marker
+  and validation icons `tomato`, and validation copy stays in `ink`.
 - `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)
@@ -299,9 +333,10 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 ## 10. Testing strategy
 
 - **Unit tests (Swift Testing)** cover pure domain logic: tomato rules, size curve, break
-  planner, session clock, stats aggregation, timeline builder, streak, manual entries — plus
-  persistence: model defaults and round-trips, `AppSettings` defaults/fallbacks, and
-  idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
+  planner, session clock, stats aggregation, timeline builder, week timeline (boundaries,
+  clipping across midnight, DST weeks, titles), day-block lanes, calendar formatting, compact
+  durations, streak, manual entries and their validation — plus persistence: model defaults
+  and round-trips, `AppSettings` defaults/fallbacks, and idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
   and an isolated `UserDefaults` suite (`TestSupport.swift`). The session engine is tested
   the same way with a fake `AlarmScheduling`, a hand-moved clock, and an isolated defaults
   suite: start, stop, complete-once, Live Activity end signal, and every restore case

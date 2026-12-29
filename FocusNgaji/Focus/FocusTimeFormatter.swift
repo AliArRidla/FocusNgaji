@@ -45,6 +45,30 @@ enum FocusTimeFormatter {
         return parts.joined(separator: " ")
     }
 
+    /// Compact duration for the calendar list and session detail, e.g.
+    /// "45 s", "25 m", "1 h", or "1 h 30 m". Whole minutes only from one
+    /// minute up (leftover seconds are dropped, never rounded up); negative
+    /// values clamp to "0 s".
+    static func shortDuration(forSeconds seconds: Int) -> String {
+        let total = max(0, seconds)
+        if total < 60 {
+            return "\(total) s"
+        }
+
+        let totalMinutes = total / 60
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+
+        var parts: [String] = []
+        if hours > 0 {
+            parts.append("\(hours) h")
+        }
+        if minutes > 0 {
+            parts.append("\(minutes) m")
+        }
+        return parts.joined(separator: " ")
+    }
+
     private static func count(_ value: Int, singular: String) -> String {
         "\(value) \(singular)\(value == 1 ? "" : "s")"
     }

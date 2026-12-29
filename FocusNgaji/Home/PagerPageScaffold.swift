@@ -11,23 +11,33 @@
 
 import SwiftUI
 
-struct PagerPageScaffold<Content: View>: View {
+struct PagerPageScaffold<Content: View, Accessory: View>: View {
     let title: String
     let subtitle: String
     let onBack: () -> Void
+    private let accessory: () -> Accessory
     private let content: () -> Content
 
     @Environment(\.pagerSafeAreaInsets) private var safeAreaInsets
 
+    /// - Parameters:
+    ///   - title: Large rounded page title.
+    ///   - subtitle: Short supporting line under the title.
+    ///   - onBack: Returns to Home (back arrow, H-06).
+    ///   - accessory: Optional trailing control on the back-arrow row, e.g.
+    ///     the calendar's "+" button.
+    ///   - content: Page content below the title block.
     init(
         title: String,
         subtitle: String,
         onBack: @escaping () -> Void,
+        @ViewBuilder accessory: @escaping () -> Accessory,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
         self.onBack = onBack
+        self.accessory = accessory
         self.content = content
     }
 
@@ -37,11 +47,17 @@ struct PagerPageScaffold<Content: View>: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    CircleIconButton(
-                        systemImage: "chevron.left",
-                        accessibilityLabel: "Back to Home",
-                        action: onBack
-                    )
+                    HStack(alignment: .center, spacing: 12) {
+                        CircleIconButton(
+                            systemImage: "chevron.left",
+                            accessibilityLabel: "Back to Home",
+                            action: onBack
+                        )
+
+                        Spacer(minLength: 8)
+
+                        accessory()
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(title)
@@ -64,6 +80,23 @@ struct PagerPageScaffold<Content: View>: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .ignoresSafeArea()
+    }
+}
+
+extension PagerPageScaffold where Accessory == EmptyView {
+    init(
+        title: String,
+        subtitle: String,
+        onBack: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            onBack: onBack,
+            accessory: { EmptyView() },
+            content: content
+        )
     }
 }
 

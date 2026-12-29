@@ -2,9 +2,9 @@
 //  PagePlaceholderIcon.swift
 //  FocusNgaji
 //
-//  Small rounded icon tile used by the "coming soon" cards on the Calendar,
-//  Summary, and Settings placeholders until their pages are built (#17, #19,
-//  #20).
+//  Small rounded icon tile used by the "coming soon" cards on the Summary and
+//  Settings placeholders until their pages are built (#19, #20), and by the
+//  calendar's empty-week card (#17).
 //
 
 import SwiftUI
