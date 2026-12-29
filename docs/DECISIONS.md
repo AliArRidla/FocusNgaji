@@ -52,7 +52,7 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 
 | ID | Decision | Notes |
 |----|----------|-------|
-| H-01 | Home is a full-screen SpriteKit scene with a physical tomato pile. | Tomatoes fall on completion, respond to device tilt (accelerometer gravity), can be dragged/thrown, and collide with haptic feedback — same technique as Dzikr's `GameScene`. |
+| H-01 | Home is a full-screen SpriteKit scene with a physical tomato pile. | Tomatoes fall on completion, respond to device tilt (accelerometer gravity), can be dragged/thrown, and collide with haptic feedback — same technique as Dzikr's `GameScene`. New tomatoes spawn near the top but always **inside** the edge loop (`TomatoSpawnLayout`, #46): the closed loop collides from both sides, so spawning above the frame would rest the tomato on the outside of the top wall. |
 | H-02 | The home pile displays **today**, **this week**, or **this month**, configurable in Settings. | |
 | H-03 | Home shows the selected duration (large, rounded, ~92 pt), a single category selector label under it (`Tilawah ›`, like the reference's `Reading ›`), and the Start button. Tapping the selector opens the picker with the horizontally scrollable category chips. | No persistent chips row on Home, matching the FocusPomo reference screenshots. Start button keeps the 25%-from-bottom placement and floats above the tomato pile. |
 | H-04 | Tapping the duration opens the ruler duration picker with a tomato preview and stopwatch option. | A change made there is stored as that category's duration. Switching categories updates the shown time accordingly. |

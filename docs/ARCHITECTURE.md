@@ -201,8 +201,12 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   tomato procedurally in the category colour — or yellow for stopped/interrupted sessions
   from five minutes up (T-02) — with a highlight, leaf, and stem, sized by `TomatoSize`.
   `reload(with:)` diffs `TomatoPileProvider` items by session id: a newly finished session
-  spawns once from the top, removed sessions are dropped, and existing nodes are not
-  disturbed. `setActive(_:)` pauses the scene and stops accelerometer updates whenever Home
+  spawns once near the top **inside** the edge loop (a single tomato at the centre ±30 pt like
+  Dzikr's `spawnItem`, a rebuilt batch spread across the width), removed sessions are dropped,
+  and existing nodes are not disturbed. `TomatoSpawnLayout` is the pure helper that keeps
+  every spawned circle fully inside the scene frame — spawning above the frame would land the
+  tomato on the invisible outside of the closed edge loop (#46). `setActive(_:)` pauses the
+  scene and stops accelerometer updates whenever Home
   is hidden (duration/category picker, preparing, focus screen) or the app leaves the
   foreground.
 - **`HomeView` overlays (SwiftUI)** — the large rounded duration in `Palette.timer` (92 pt,
