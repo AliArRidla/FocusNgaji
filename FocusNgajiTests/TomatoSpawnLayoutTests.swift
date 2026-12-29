@@ -107,7 +107,8 @@ struct TomatoSpawnLayoutTests {
         #expect(points[0].y == points[3].y)
         #expect(points[0].y > points[1].y)
         #expect(points[1].y > points[2].y)
-        #expect(points.allSatisfy { $0.y < phone.midY })
+        // Scene coordinates have y pointing up, so near the top is above midY.
+        #expect(points.allSatisfy { $0.y > phone.midY })
     }
 
     @Test func oversizedTomatoIsCentredInsteadOfOverflowing() {
