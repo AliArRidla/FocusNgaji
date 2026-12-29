@@ -229,10 +229,10 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   tile and resting translations, edge clamping, and the flip threshold
   `min(max(20% of the axis, 60 pt), 220 pt)`. Directions follow H-05 literally with the
   content following the finger: Home is at the centre; swiping **right** reveals the weekly
-  calendar (whose tile sits to the left of Home), swiping **down** reveals the summary
-  (tile above Home), and swiping **left** reveals settings (tile to the right of Home).
-  Non-home pages only move back along their own axis and return Home with a swipe in the
-  opposite direction (H-06). `PagerCanvasController` (`@Observable`, `@MainActor`) owns the
+  calendar (whose tile sits to the left of Home), swiping **up** reveals the summary
+  (tile below Home), and swiping **left** reveals settings (tile to the right of Home).
+  Dragging down on Home does nothing (no page below). Non-home pages only move back along
+  their own axis and return Home with a swipe in the opposite direction (H-06). `PagerCanvasController` (`@Observable`, `@MainActor`) owns the
   page, drag translation, and settle animation — a spring (`response 0.38`,
   `dampingFraction 0.86`), replaced by a short ease-out with Reduce Motion.
 - **Gesture ownership** — Home has no SwiftUI drag gesture: `TomatoScene` keeps touches on

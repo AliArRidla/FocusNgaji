@@ -38,7 +38,7 @@ Goal: the full four-page experience and the SpriteKit home.
 |----|-------|-------|
 | M3-1 | `TomatoScene`: physics pile with category colors, tilt, drag/throw, haptics, today/week/month | Port of Dzikr `GameScene`; spawn inside the edge loop (#46); pause motion when hidden. |
 | M3-2 | Home overlays: duration label, category selector, Start control | Selector shows `Kategori ›` under the timer (tap opens chip picker); Start at 25% from bottom; tapping duration opens picker. |
-| M3-3 | `PagerCanvas`: swipe right/down/left pages + back arrow | No hints on home; back arrow on every other page. Done in #16 with scaffold placeholders; calendar replaced in #17, summary/settings still placeholders until M3-6/M3-7. |
+| M3-3 | `PagerCanvas`: swipe right/up/left pages + back arrow | No hints on home; back arrow on every other page. Done in #16 with scaffold placeholders; calendar replaced in #17, summary/settings still placeholders until M3-6/M3-7. Summary direction revised to swipe up (tile below Home) before #19. |
 | M3-4 | Weekly calendar: timeline blocks, week navigation, session list, session detail | Done in #17. Defaults to the current week; neutral `panel` blocks with category-colour accent (V-09); overlapping blocks split into lanes; session list and detail sheet. |
 | M3-5 | Manual time entry (form + "+" button) | Done in #18. Category, date & start time, duration 1–600 min; saved as completed session (`isManual = true`) counting for stats, streak, tomatoes; appears in calendar and pile immediately. |
 | M3-6 | Summary page: time per category (day/week/month/year), tomato totals, gentle streak | Swift Charts. |

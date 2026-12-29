@@ -8,7 +8,7 @@
 //
 //  Directions follow H-05 literally with the content following the finger:
 //  swipe right → calendar (sits left of Home), swipe left → settings (sits
-//  right of Home), swipe down → summary (sits above Home).
+//  right of Home), swipe up → summary (sits below Home).
 //
 
 import CoreGraphics
@@ -25,7 +25,7 @@ struct PagerLayoutTests {
     @Test func restingTranslationsPlaceEachPageAtTheScreenOrigin() {
         #expect(PagerLayout.restingTranslation(for: .home, screenSize: screen) == .zero)
         #expect(PagerLayout.restingTranslation(for: .calendar, screenSize: screen) == CGSize(width: 393, height: 0))
-        #expect(PagerLayout.restingTranslation(for: .summary, screenSize: screen) == CGSize(width: 0, height: 852))
+        #expect(PagerLayout.restingTranslation(for: .summary, screenSize: screen) == CGSize(width: 0, height: -852))
         #expect(PagerLayout.restingTranslation(for: .settings, screenSize: screen) == CGSize(width: -393, height: 0))
     }
 
@@ -33,7 +33,7 @@ struct PagerLayoutTests {
         let expected: [PagerPage: CGSize] = [
             .home: .zero,
             .calendar: CGSize(width: -393, height: 0),
-            .summary: CGSize(width: 0, height: -852),
+            .summary: CGSize(width: 0, height: 852),
             .settings: CGSize(width: 393, height: 0),
         ]
         for page in PagerPage.allCases {
@@ -48,20 +48,27 @@ struct PagerLayoutTests {
     // MARK: - Clamping
 
     @Test func homeDragIsClampedToTheFourNeighbours() {
+        // Horizontal drags ignore the vertical delta; there is nothing below Home.
         let farRight = PagerLayout.clampedTranslation(
-            CGSize(width: 2000, height: -500), from: .home, screenSize: screen
+            CGSize(width: 2000, height: 500), from: .home, screenSize: screen
         )
         #expect(farRight == CGSize(width: 393, height: 0))
 
         let farLeft = PagerLayout.clampedTranslation(
-            CGSize(width: -2000, height: 5000), from: .home, screenSize: screen
+            CGSize(width: -2000, height: -5000), from: .home, screenSize: screen
         )
-        #expect(farLeft == CGSize(width: -393, height: 852))
+        #expect(farLeft == CGSize(width: -393, height: -852))
 
         let inside = PagerLayout.clampedTranslation(
-            CGSize(width: 50, height: 60), from: .home, screenSize: screen
+            CGSize(width: 50, height: -60), from: .home, screenSize: screen
         )
-        #expect(inside == CGSize(width: 50, height: 60))
+        #expect(inside == CGSize(width: 50, height: -60))
+
+        // A downward drag has no page below Home and stays at rest.
+        let downward = PagerLayout.clampedTranslation(
+            CGSize(width: 0, height: 300), from: .home, screenSize: screen
+        )
+        #expect(downward == .zero)
     }
 
     @Test func calendarDragOnlyMovesBetweenHomeAndCalendar() {
@@ -90,12 +97,12 @@ struct PagerLayoutTests {
 
     @Test func summaryDragOnlyMovesBetweenHomeAndSummary() {
         let beyondResting = PagerLayout.clampedTranslation(
-            CGSize(width: 120, height: 1500), from: .summary, screenSize: screen
+            CGSize(width: 120, height: -1500), from: .summary, screenSize: screen
         )
-        #expect(beyondResting == CGSize(width: 0, height: 852))
+        #expect(beyondResting == CGSize(width: 0, height: -852))
 
         let pastHome = PagerLayout.clampedTranslation(
-            CGSize(width: -30, height: -90), from: .summary, screenSize: screen
+            CGSize(width: -30, height: 90), from: .summary, screenSize: screen
         )
         #expect(pastHome == .zero)
     }
@@ -122,21 +129,23 @@ struct PagerLayoutTests {
         #expect(PagerLayout.targetPage(for: CGSize(width: -horizontalThreshold + 0.5, height: 0), from: .home, screenSize: screen) == .home)
     }
 
-    @Test func swipingDownPastTheThresholdOpensSummary() {
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: verticalThreshold), from: .home, screenSize: screen) == .summary)
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: verticalThreshold - 0.5), from: .home, screenSize: screen) == .home)
-        // There is nothing above Home.
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: -verticalThreshold), from: .home, screenSize: screen) == .home)
+    @Test func swipingUpPastTheThresholdOpensSummary() {
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: -verticalThreshold), from: .home, screenSize: screen) == .summary)
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: -verticalThreshold + 0.5), from: .home, screenSize: screen) == .home)
+        // There is nothing below Home.
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: verticalThreshold), from: .home, screenSize: screen) == .home)
     }
 
     @Test func theDominantAxisDecidesOnHome() {
         // Mostly horizontal: calendar, even though the vertical delta is non-zero.
         #expect(PagerLayout.targetPage(for: CGSize(width: 120, height: 90), from: .home, screenSize: screen) == .calendar)
-        // Mostly vertical and past the vertical threshold: summary, even
-        // though the horizontal delta is under the horizontal threshold.
-        #expect(PagerLayout.targetPage(for: CGSize(width: 70, height: 200), from: .home, screenSize: screen) == .summary)
+        // Mostly vertical (upward) and past the vertical threshold: summary,
+        // even though the horizontal delta is under the horizontal threshold.
+        #expect(PagerLayout.targetPage(for: CGSize(width: 70, height: -200), from: .home, screenSize: screen) == .summary)
         // Diagonal with neither axis past its own threshold stays on Home.
-        #expect(PagerLayout.targetPage(for: CGSize(width: 70, height: 90), from: .home, screenSize: screen) == .home)
+        #expect(PagerLayout.targetPage(for: CGSize(width: 70, height: -90), from: .home, screenSize: screen) == .home)
+        // A mostly vertical drag downward stays on Home (no page below).
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: 400), from: .home, screenSize: screen) == .home)
     }
 
     // MARK: - Return targets
@@ -159,20 +168,21 @@ struct PagerLayoutTests {
         #expect(PagerLayout.targetPage(for: CGSize(width: resting, height: 400), from: .settings, screenSize: screen) == .settings)
     }
 
-    @Test func summaryReturnsHomeOnlyWithASwipeUpPastTheThreshold() {
+    @Test func summaryReturnsHomeOnlyWithASwipeDownPastTheThreshold() {
         let resting = PagerLayout.restingTranslation(for: .summary, screenSize: screen).height
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting - verticalThreshold - 0.5), from: .summary, screenSize: screen) == .home)
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting - verticalThreshold + 0.5), from: .summary, screenSize: screen) == .summary)
-        // Swiping down or sideways on summary keeps it in place.
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting + 60), from: .summary, screenSize: screen) == .summary)
+        // Summary rests at -H, so returning to Home means dragging back down (+y).
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting + verticalThreshold + 0.5), from: .summary, screenSize: screen) == .home)
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting + verticalThreshold - 0.5), from: .summary, screenSize: screen) == .summary)
+        // Swiping further up or sideways on summary keeps it in place.
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: resting - 60), from: .summary, screenSize: screen) == .summary)
         #expect(PagerLayout.targetPage(for: CGSize(width: 300, height: resting), from: .summary, screenSize: screen) == .summary)
     }
 
     @Test func zeroScreenSizeFallsBackToTheCurrentPage() {
         let zero = CGSize.zero
-        #expect(PagerLayout.clampedTranslation(CGSize(width: 100, height: 100), from: .home, screenSize: zero) == .zero)
+        #expect(PagerLayout.clampedTranslation(CGSize(width: 100, height: -100), from: .home, screenSize: zero) == .zero)
         #expect(PagerLayout.targetPage(for: CGSize(width: 100, height: 0), from: .home, screenSize: zero) == .home)
-        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: -500), from: .summary, screenSize: zero) == .summary)
+        #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: 500), from: .summary, screenSize: zero) == .summary)
     }
 }
 
@@ -233,27 +243,39 @@ struct PagerCanvasControllerTests {
         #expect(controller.translation == .zero)
     }
 
-    @Test func draggingDownOpensSummaryAndSwipingUpReturnsHome() {
+    @Test func draggingUpOpensSummaryAndSwipingDownReturnsHome() {
         let controller = makeController()
         controller.beginDrag()
-        controller.endDrag(translation: CGSize(width: 0, height: 220))
+        controller.endDrag(translation: CGSize(width: 0, height: -220))
         #expect(controller.page == .summary)
-        #expect(controller.translation == CGSize(width: 0, height: 852))
+        #expect(controller.translation == CGSize(width: 0, height: -852))
 
         controller.beginDrag()
-        controller.updateDrag(translation: CGSize(width: 0, height: -220))
-        #expect(controller.translation == CGSize(width: 0, height: 632))
-        controller.endDrag(translation: CGSize(width: 0, height: -220))
+        controller.updateDrag(translation: CGSize(width: 0, height: 220))
+        #expect(controller.translation == CGSize(width: 0, height: -632))
+        controller.endDrag(translation: CGSize(width: 0, height: 220))
         #expect(controller.page == .home)
+        #expect(controller.translation == .zero)
+    }
+
+    @Test func draggingDownOnHomeStaysOnHome() {
+        let controller = makeController()
+        controller.beginDrag()
+        controller.updateDrag(translation: CGSize(width: 0, height: 300))
+        // Nothing lies below Home, so the drag never moves the canvas.
+        #expect(controller.translation == .zero)
+        controller.endDrag(translation: CGSize(width: 0, height: 300))
+        #expect(controller.page == .home)
+        #expect(controller.translation == .zero)
     }
 
     @Test func dragIsClampedAtTheCanvasEdges() {
         let controller = makeController()
         controller.beginDrag()
-        controller.updateDrag(translation: CGSize(width: 2000, height: -500))
+        controller.updateDrag(translation: CGSize(width: 2000, height: 500))
         #expect(controller.translation == CGSize(width: 393, height: 0))
-        controller.updateDrag(translation: CGSize(width: -2000, height: 5000))
-        #expect(controller.translation == CGSize(width: -393, height: 852))
+        controller.updateDrag(translation: CGSize(width: -2000, height: -5000))
+        #expect(controller.translation == CGSize(width: -393, height: -852))
         controller.cancelDrag()
         #expect(controller.page == .home)
         #expect(controller.translation == .zero)
@@ -296,6 +318,6 @@ struct PagerCanvasControllerTests {
         let controller = makeController()
         controller.show(.summary)
         controller.updateScreenSize(CGSize(width: 852, height: 393))
-        #expect(controller.translation == CGSize(width: 0, height: 393))
+        #expect(controller.translation == CGSize(width: 0, height: -393))
     }
 }
