@@ -36,7 +36,7 @@ Goal: the full four-page experience and the SpriteKit home.
 
 | ID | Title | Notes |
 |----|-------|-------|
-| M3-1 | `TomatoScene`: physics pile with category colors, tilt, drag/throw, haptics, today/week/month | Port of Dzikr `GameScene`; pause motion when hidden. |
+| M3-1 | `TomatoScene`: physics pile with category colors, tilt, drag/throw, haptics, today/week/month | Port of Dzikr `GameScene`; spawn inside the edge loop (#46); pause motion when hidden. |
 | M3-2 | Home overlays: duration label, category selector, Start control | Selector shows `Kategori ›` under the timer (tap opens chip picker); Start at 25% from bottom; tapping duration opens picker. |
 | M3-3 | `PagerCanvas`: swipe right/down/left pages + back arrow | No hints on home; back arrow on every other page. |
 | M3-4 | Weekly calendar: timeline blocks, week navigation, session list, session detail | Default to current week; colors by category. |

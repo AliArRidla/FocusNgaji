@@ -183,20 +183,26 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     }
 
     private func spawnPosition(index: Int, count: Int, radius: CGFloat) -> CGPoint {
-        let x: CGFloat
+        // Spawn inside the edge loop, near the top (issue #46): a tomato
+        // placed above the frame would land on the invisible outside of the
+        // top wall and never join the pile. A single new tomato drops near
+        // the centre with Dzikr's ±30 jitter; a rebuilt pile spreads across
+        // the width. `TomatoSpawnLayout` keeps every circle fully in bounds.
+        let jitter: CGFloat
         if count <= 1 {
-            x = size.width / 2
+            jitter = CGFloat.random(
+                in: -TomatoSpawnLayout.singleJitter...TomatoSpawnLayout.singleJitter
+            )
         } else {
-            let margin = min(28, size.width * 0.08)
-            let usable = max(0, size.width - margin * 2)
-            // Evenly spread a rebuilt pile across the width, with a small
-            // deterministic jitter so the row does not look ruled.
-            let progress = CGFloat(index) / CGFloat(count - 1)
-            let jitter: CGFloat = index.isMultiple(of: 2) ? 1 : -1
-            x = margin + usable * progress + CGFloat(index % 3 - 1) * 5 * jitter
+            jitter = 0
         }
-        let y = size.height + radius + CGFloat(index % 6) * 22
-        return CGPoint(x: x, y: y)
+        return TomatoSpawnLayout.position(
+            index: index,
+            count: count,
+            radius: radius,
+            in: CGRect(origin: .zero, size: size),
+            horizontalJitter: jitter
+        )
     }
 
     private func addTomato(_ tomato: PileTomato, at position: CGPoint) {
