@@ -23,7 +23,7 @@ struct FocusNgajiApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomePlaceholderView()
+            HomeView()
         }
         .modelContainer(container)
     }

@@ -41,7 +41,7 @@ Status legend: **Accepted** (settled, in force) · **Deferred** (explicitly out 
 | ID | Decision | Notes |
 |----|----------|-------|
 | T-01 | A completed session earns **1 full tomato**, colored by its category. | Tomato radius follows Dzikr's `TomatoSize` curve (5 min = base, 180 min ≈ 3×). |
-| T-02 | A session stopped after at least **5 minutes** earns a **yellow tomato** and its elapsed time still counts in statistics. | Mirrors FocusPomo. Under 5 minutes nothing is awarded. |
+| T-02 | A session stopped after at least **5 minutes** earns a **yellow tomato** and its elapsed time still counts in statistics. | Mirrors FocusPomo. Under 5 minutes nothing is awarded. The yellow fill is `#E9B44C` (`TomatoPileProvider.yellowColorHex`), independent of category. |
 | T-03 | Elapsed focus time is always recorded, regardless of tomato outcome. | |
 | T-04 | Statistics: time per category by day/week/month/year, total tomatoes, and a **gentle streak** (any day with at least one completed session). | No punitive "streak lost" UI. |
 | T-05 | History: weekly calendar with colored session blocks, week navigation, session list, session detail. | Timeline blocks and the list describe the same sessions. |
