@@ -222,11 +222,32 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   same 25% position as Start. VoiceOver exposes it as an adjustable control.
 - **`CategoryPickerView`** — full-screen flat-`canvas` overlay; selecting a chip persists
   `AppSettings.selectedCategoryID` and closes the picker.
-- **`PagerCanvas`** (planned, #16) — four pages navigated by `DragGesture`: Home at the
-  centre, weekly calendar to the right, summary below, settings to the left. Non-home pages
-  carry a back arrow. Because vertical drags belong to the canvas, gesture recognition on
-  the home page is limited to the scene itself; the canvas is updated via a deliberate swipe
-  outside the tomato pile's touch targets.
+- **`PagerCanvas`** (`Home/PagerCanvas.swift`, `Home/PagerLayout.swift`, #16) — the
+  four-page canvas. `PagerPage` names the pages and `PagerLayout` holds the pure geometry:
+  tile and resting translations, edge clamping, and the flip threshold
+  `min(max(20% of the axis, 60 pt), 220 pt)`. Directions follow H-05 literally with the
+  content following the finger: Home is at the centre; swiping **right** reveals the weekly
+  calendar (whose tile sits to the left of Home), swiping **down** reveals the summary
+  (tile above Home), and swiping **left** reveals settings (tile to the right of Home).
+  Non-home pages only move back along their own axis and return Home with a swipe in the
+  opposite direction (H-06). `PagerCanvasController` (`@Observable`, `@MainActor`) owns the
+  page, drag translation, and settle animation — a spring (`response 0.38`,
+  `dampingFraction 0.86`), replaced by a short ease-out with Reduce Motion.
+- **Gesture ownership** — Home has no SwiftUI drag gesture: `TomatoScene` keeps touches on
+  tomatoes for drag/throw, and touches on empty space become a canvas pan reported through
+  `onCanvasPanChanged/Ended/Cancelled` (measured in window coordinates so the moving slab
+  does not cancel the gesture). Non-home slabs attach a simultaneous `DragGesture` in
+  `.global` coordinates, so scrolling on those pages keeps working. Only the current page
+  accepts touches and VoiceOver focus; every slab is clipped to the full-screen canvas,
+  which ignores the safe area. A window probe passes the real safe-area insets to pages
+  through `pagerSafeAreaInsets`. `PagerCanvas` exposes "Open Calendar / Summary / Settings"
+  VoiceOver actions on the container.
+- **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for non-home
+  pages: flat `canvas` background (V-08), a `CircleIconButton` back arrow ("Back to Home",
+  H-06), the `Typography.screenTitle` title with a short subtitle, and a scrolling content
+  column with safe-area padding. `CalendarPage`, `SummaryPage`, and `SettingsPage` currently
+  use it with a "coming soon" card; #17/#19/#20 replace the card with the real pages.
+  The Home scene is paused while any non-home page is showing (`setActive(false)`).
 
 ## 7. Design system
 
@@ -297,7 +318,7 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 |------|------------|
 | AlarmKit pause semantics / rescheduling | Closed by M2-1 spike (`docs/spikes/alarmkit-pause.md`): AlarmKit does support native pause/resume, but pause is out of v1 scope (S-06) — notes kept as reference. Extend remains cancel + reschedule with the stored remaining time. |
 | FamilyControls entitlement approval can take time | Request the entitlement early (Apple form) with the developer team; keep blocking isolated behind one service and make the rest of the app independent. |
-| SpriteKit gesture conflicts with page swiping | Keep canvas swipe recognition separate from the scene's touch handling; verify with a prototype in M3. |
+| SpriteKit gesture conflicts with page swiping | Resolved in #16: touches on tomatoes stay with `TomatoScene` (drag/throw); empty-space touches are forwarded as window-coordinate pan callbacks to `PagerCanvasController`. Non-home pages use a simultaneous global `DragGesture` only for their return swipe. Pure geometry covered by `PagerLayoutTests`; touch feel verified manually on device. |
 | GitHub-hosted macOS runners may lag behind Xcode 27 / iOS 27.2 | CI picks the newest available Xcode; the build step is gated on SDK availability instead of failing silently (E-06). |
 | New Xcode project format (`project.xcproj`) in CI and tooling | Validated by CI on the `xcode-27` runner (Xcode 27.3): build + tests pass, and Xcode 27's `xcrun xcodeproj` tool edits the format natively. Fall back to a classic `project.pbxproj` only if a future runner blocks the format. |
 | Battery from accelerometer + SpriteKit | Stop motion updates and pause the scene whenever Home is hidden, the picker is open, or the app is backgrounded (same as Dzikr). |

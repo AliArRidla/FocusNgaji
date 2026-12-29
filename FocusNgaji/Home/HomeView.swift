@@ -6,9 +6,11 @@
 //  gradient with a transparent SpriteKit `TomatoScene` in front, the large
 //  rounded duration label (tap → duration picker), the single category
 //  selector under it (tap → category picker), and the Start button at 25%
-//  from the bottom. Full-screen pickers fade in over the same layout, the
-//  preparing overlay covers the AlarmKit prompt, and the focus screen sits on
-//  top while a session runs (DECISIONS.md H-01–H-04; ARCHITECTURE.md §6).
+//  from the bottom. Home is the centre page of the four-page `PagerCanvas`
+//  (swipe right → calendar, down → summary, left → settings; H-05, H-06).
+//  Full-screen pickers fade in over the same layout, the preparing overlay
+//  covers the AlarmKit prompt, and the focus screen sits on top while a
+//  session runs (DECISIONS.md H-01–H-06; ARCHITECTURE.md §6).
 //
 //  Unlike Dzikr's `@AppStorage("selectedMinutes")`, the duration lives on the
 //  selected `FocusCategory`, so switching categories shows that category's
@@ -35,6 +37,7 @@ struct HomeView: View {
     @State private var showDurationPicker = false
     @State private var showCategoryPicker = false
     @State private var showStopwatchNotice = false
+    @State private var pager = PagerCanvasController()
 
     // Initial size only; `.resizeFill` makes the scene follow SpriteView.
     // Deliberately smaller than the readiness threshold in `TomatoScene` so
@@ -98,21 +101,9 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            // Shared Home gradient (V-01, V-08).
-            ScreenBackground(style: .gradient)
-
-            // Full-screen transparent tomato pile.
-            SpriteView(scene: gameScene, options: [.allowsTransparency])
-                .ignoresSafeArea()
-                .opacity(isHomeContentHidden ? 0 : 1)
-                .allowsHitTesting(!isHomeContentHidden)
-                .accessibilityElement(children: .ignore)
-                .accessibilityHidden(isHomeContentHidden)
-                .accessibilityLabel(Text(pileAccessibilityLabel))
-
-            timerAndCategoryOverlay
-
-            startButtonOverlay
+            // Four-page canvas: Home at the centre, calendar to the right
+            // swipe, summary below, settings to the left (H-05, #16).
+            pagerContent
 
             // Duration picker: fades in over the Home layout (H-04, #12).
             if showDurationPicker {
@@ -159,6 +150,7 @@ struct HomeView: View {
         .statusBarHidden(session.isFocusScreenVisible)
         .onAppear {
             refreshFromSettings()
+            configureScenePan()
             updateSceneState()
         }
         .task {
@@ -179,6 +171,9 @@ struct HomeView: View {
             updateSceneState()
         }
         .onChange(of: session.phase) { _, _ in
+            updateSceneState()
+        }
+        .onChange(of: pager.page) { _, _ in
             updateSceneState()
         }
         .onChange(of: session.isFocusScreenVisible) { _, visible in
@@ -213,6 +208,40 @@ struct HomeView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Stopwatch mode will be added in a later update. For now, choose 5 minutes or more.")
+        }
+    }
+
+    // MARK: - Paged canvas
+
+    private var pagerContent: some View {
+        PagerCanvas(controller: pager) {
+            homeCanvas
+        } calendar: {
+            CalendarPage { pager.show(.home) }
+        } summary: {
+            SummaryPage { pager.show(.home) }
+        } settings: {
+            SettingsPage { pager.show(.home) }
+        }
+    }
+
+    /// Home slab: shared gradient (V-01, V-08), the transparent tomato pile,
+    /// the timer + category overlay, and the Start button.
+    private var homeCanvas: some View {
+        ZStack {
+            ScreenBackground(style: .gradient)
+
+            SpriteView(scene: gameScene, options: [.allowsTransparency])
+                .ignoresSafeArea()
+                .opacity(isHomeContentHidden ? 0 : 1)
+                .allowsHitTesting(!isHomeContentHidden)
+                .accessibilityElement(children: .ignore)
+                .accessibilityHidden(isHomeContentHidden)
+                .accessibilityLabel(Text(pileAccessibilityLabel))
+
+            timerAndCategoryOverlay
+
+            startButtonOverlay
         }
     }
 
@@ -390,12 +419,31 @@ struct HomeView: View {
         pileRange = settings.pileRange
     }
 
+    /// Forwards empty-space drags in the scene to the pager. Touches that land
+    /// on a tomato stay with the scene for drag/throw, so page swipes and
+    /// tomato dragging never fight (H-05, #16).
+    private func configureScenePan() {
+        gameScene.onCanvasPanChanged = { [pager] translation in
+            if !pager.isDragging {
+                pager.beginDrag()
+            }
+            pager.updateDrag(translation: translation)
+        }
+        gameScene.onCanvasPanEnded = { [pager] translation in
+            pager.endDrag(translation: translation)
+        }
+        gameScene.onCanvasPanCancelled = { [pager] in
+            pager.cancelDrag()
+        }
+    }
+
     /// Pauses the scene and stops accelerometer updates whenever Home is
-    /// hidden (duration/category picker, preparing, focus screen, app not
-    /// active) so the physics never runs unseen or drains the battery (H-01,
-    /// ARCHITECTURE.md §11).
+    /// hidden (duration/category picker, preparing, focus screen, another
+    /// pager page, app not active) so the physics never runs unseen or drains
+    /// the battery (H-01, ARCHITECTURE.md §11).
     private func updateSceneState() {
-        let sceneActive = !isHomeContentHidden
+        let sceneActive = pager.page == .home
+            && !isHomeContentHidden
             && session.phase != .preparing
             && scenePhase == .active
         gameScene.setActive(sceneActive)
