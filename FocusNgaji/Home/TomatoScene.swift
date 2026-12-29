@@ -12,6 +12,10 @@
 //  by `TomatoNode`, and the scene diffs the supplied pile by session id so a
 //  completed session spawns exactly once.
 //
+//  Touches on a tomato drag and throw it. Touches on empty space become a
+//  canvas pan forwarded to the pager (H-05, H-06), so page swipes and tomato
+//  dragging never compete for the same gesture.
+//
 
 import CoreMotion
 import QuartzCore
@@ -54,6 +58,18 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     private static let minimumReadyWidth: CGFloat = 320
     private static let minimumReadyHeight: CGFloat = 480
 
+    // MARK: - Canvas pan callbacks
+
+    /// Called while a drag that began on empty space moves. The translation is
+    /// the total movement since the drag began, in SwiftUI canvas coordinates
+    /// (x right, y down, points).
+    var onCanvasPanChanged: ((CGSize) -> Void)?
+    /// Called when an empty-space drag ends, with its final translation.
+    var onCanvasPanEnded: ((CGSize) -> Void)?
+    /// Called when an empty-space drag is cancelled (touch cancelled, scene
+    /// deactivated, or the view going away).
+    var onCanvasPanCancelled: (() -> Void)?
+
     // MARK: - State
 
     private let motionManager = CMMotionManager()
@@ -70,6 +86,14 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     private var dragLastLocation: CGPoint = .zero
     private var dragLastTime: TimeInterval = 0
     private var dragVelocity: CGVector = .zero
+
+    /// Window-coordinate location where an empty-space pan started, and its
+    /// last reported translation. Window coordinates are used because the
+    /// slab (and with it this scene's view) moves under the finger while the
+    /// pager follows the pan; scene coordinates would cancel that movement
+    /// out and stall the swipe.
+    private var panStartLocation: CGPoint?
+    private var panTranslation: CGSize = .zero
 
     // MARK: - Lifecycle
 
@@ -94,6 +118,7 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     override func willMove(from view: SKView) {
         stopMotionUpdates()
         finishDrag(cancelled: true)
+        cancelPan()
         super.willMove(from: view)
     }
 
@@ -111,6 +136,7 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
             startMotionUpdates()
         } else {
             finishDrag(cancelled: true)
+            cancelPan()
             stopMotionUpdates()
         }
     }
@@ -251,13 +277,18 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         haptic.prepare()
     }
 
-    // MARK: - Touch: drag & throw
+    // MARK: - Touch: drag & throw, or pan empty space
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard draggedTomato == nil, let touch = touches.first else { return }
+        guard draggedTomato == nil, panStartLocation == nil, let touch = touches.first else { return }
 
         let location = touch.location(in: self)
-        guard let node = tomatoNode(at: location) else { return }
+        guard let node = tomatoNode(at: location) else {
+            // Empty space: start a canvas pan so the pager can swipe.
+            panStartLocation = touch.location(in: nil)
+            panTranslation = .zero
+            return
+        }
 
         draggedTomato = node
         dragOffset = CGPoint(x: node.position.x - location.x, y: node.position.y - location.y)
@@ -273,36 +304,72 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let node = draggedTomato, let touch = touches.first else { return }
+        guard let touch = touches.first else { return }
 
-        let location = touch.location(in: self)
-        let now = CACurrentMediaTime()
-        let delta = now - dragLastTime
-        if delta > 0.001 {
-            let instant = CGVector(
-                dx: (location.x - dragLastLocation.x) / delta,
-                dy: (location.y - dragLastLocation.y) / delta
-            )
-            dragVelocity = CGVector(
-                dx: dragVelocity.dx * 0.6 + instant.dx * 0.4,
-                dy: dragVelocity.dy * 0.6 + instant.dy * 0.4
-            )
-            dragLastLocation = location
-            dragLastTime = now
+        if let node = draggedTomato {
+            let location = touch.location(in: self)
+            let now = CACurrentMediaTime()
+            let delta = now - dragLastTime
+            if delta > 0.001 {
+                let instant = CGVector(
+                    dx: (location.x - dragLastLocation.x) / delta,
+                    dy: (location.y - dragLastLocation.y) / delta
+                )
+                dragVelocity = CGVector(
+                    dx: dragVelocity.dx * 0.6 + instant.dx * 0.4,
+                    dy: dragVelocity.dy * 0.6 + instant.dy * 0.4
+                )
+                dragLastLocation = location
+                dragLastTime = now
+            }
+
+            let visualRadius = node.radius / TomatoNode.physicsScale
+            let x = min(max(location.x + dragOffset.x, visualRadius), max(visualRadius, size.width - visualRadius))
+            let y = min(max(location.y + dragOffset.y, visualRadius), max(visualRadius, size.height - visualRadius))
+            node.position = CGPoint(x: x, y: y)
+            return
         }
 
-        let visualRadius = node.radius / TomatoNode.physicsScale
-        let x = min(max(location.x + dragOffset.x, visualRadius), max(visualRadius, size.width - visualRadius))
-        let y = min(max(location.y + dragOffset.y, visualRadius), max(visualRadius, size.height - visualRadius))
-        node.position = CGPoint(x: x, y: y)
+        guard let translation = canvasPanTranslation(for: touch) else { return }
+        panTranslation = translation
+        onCanvasPanChanged?(translation)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishDrag(cancelled: false)
+        if draggedTomato != nil {
+            finishDrag(cancelled: false)
+            return
+        }
+        guard panStartLocation != nil else { return }
+
+        let finalTranslation = touches.first.flatMap { canvasPanTranslation(for: $0) } ?? panTranslation
+        panStartLocation = nil
+        panTranslation = .zero
+        onCanvasPanEnded?(finalTranslation)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishDrag(cancelled: true)
+        if draggedTomato != nil {
+            finishDrag(cancelled: true)
+        } else {
+            cancelPan()
+        }
+    }
+
+    /// Total drag since the pan began, in SwiftUI canvas coordinates (x right,
+    /// y down, points), measured in the window so the moving slab does not
+    /// distort the translation.
+    private func canvasPanTranslation(for touch: UITouch) -> CGSize? {
+        guard let start = panStartLocation else { return nil }
+        let location = touch.location(in: nil)
+        return CGSize(width: location.x - start.x, height: location.y - start.y)
+    }
+
+    private func cancelPan() {
+        guard panStartLocation != nil else { return }
+        panStartLocation = nil
+        panTranslation = .zero
+        onCanvasPanCancelled?()
     }
 
     private func tomatoNode(at point: CGPoint) -> TomatoNode? {
