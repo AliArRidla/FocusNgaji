@@ -3,9 +3,14 @@
 //  FocusNgaji
 //
 //  The four-page canvas that carries Home, the weekly calendar, the summary,
-//  and settings (DECISIONS.md H-05, H-06; ARCHITECTURE.md §6). One observable
-//  controller owns the current page and drag translation; `PagerCanvas` draws
-//  the four full-screen slabs inside a clipped, full-screen container.
+//  and settings (DECISIONS.md H-05, H-06, V-08; ARCHITECTURE.md §6). One
+//  observable controller owns the current page and drag translation;
+//  `PagerCanvas` draws the four full-screen slabs inside a clipped,
+//  full-screen container over one shared backdrop. That backdrop cross-fades
+//  between the Home gradient and the flat `canvas` as the canvas moves
+//  (`PagerLayout.backdropBlend`), and the pages themselves draw no opaque
+//  background inside the pager, so pages slide over one continuous surface
+//  instead of meeting at a hard seam.
 //
 //  Gesture ownership:
 //  - Non-home slabs carry a SwiftUI `DragGesture` that only moves back along
@@ -132,7 +137,7 @@ final class PagerCanvasController {
     private var animation: Animation {
         reduceMotion
             ? .easeOut(duration: 0.2)
-            : .spring(response: 0.38, dampingFraction: 0.86)
+            : .spring(response: 0.42, dampingFraction: 0.9)
     }
 }
 
@@ -141,6 +146,12 @@ final class PagerCanvasController {
 extension EnvironmentValues {
     /// Window safe-area insets for pages inside the full-screen paged canvas.
     @Entry var pagerSafeAreaInsets: EdgeInsets = EdgeInsets()
+
+    /// True while a page is hosted inside `PagerCanvas`. The pager draws one
+    /// shared cross-fading backdrop, so `PagerPageScaffold` skips its own
+    /// opaque `canvas` background and lets the backdrop show through; outside
+    /// the pager (previews, standalone use) the scaffold still paints it.
+    @Entry var pagerDrawsBackdrop: Bool = false
 }
 
 // MARK: - Canvas view
@@ -156,6 +167,7 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
     private let settingsContent: () -> SettingsContent
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var windowInsets = EdgeInsets()
 
     init(
@@ -174,7 +186,13 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
 
     var body: some View {
         GeometryReader { geo in
+            let blend = PagerLayout.backdropBlend(
+                translation: controller.translation,
+                screenSize: geo.size
+            )
             ZStack(alignment: .topLeading) {
+                backdrop(blend: blend)
+
                 slab(.home, screenSize: geo.size) { homeContent() }
                 slab(.calendar, screenSize: geo.size) { calendarContent() }
                 slab(.summary, screenSize: geo.size) { summaryContent() }
@@ -184,6 +202,7 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
             .background(Palette.canvas.color)
             .clipped()
             .environment(\.pagerSafeAreaInsets, windowInsets)
+            .environment(\.pagerDrawsBackdrop, true)
             .background {
                 WindowSafeAreaProbe { insets in
                     if insets != windowInsets {
@@ -214,6 +233,19 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
             .onChange(of: reduceMotion) { _, value in
                 controller.reduceMotion = value
             }
+        }
+        .ignoresSafeArea()
+    }
+
+    /// The single backdrop behind every slab: the Home gradient and the flat
+    /// `canvas` cross-fade by `blend` (0 = Home at rest, 1 = any other page at
+    /// rest), so at rest each page shows exactly its V-08 background while a
+    /// swipe transitions one continuous surface instead of two tiles.
+    private func backdrop(blend: CGFloat) -> some View {
+        ZStack {
+            Palette.canvas.color
+            Palette.screenGradient(for: colorScheme)
+                .opacity(1 - blend)
         }
         .ignoresSafeArea()
     }

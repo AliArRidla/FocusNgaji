@@ -99,6 +99,21 @@ enum PagerLayout {
         clamp(dimension * distanceRatio, min: minimumThreshold, max: maximumThreshold)
     }
 
+    /// How far the canvas is from Home, from `0` (Home at rest: gradient
+    /// backdrop) to `1` (a non-home page at rest: flat `canvas` backdrop).
+    ///
+    /// Drives the one shared backdrop that cross-fades between the Home
+    /// gradient and the flat `canvas` as the pages move, so neighbouring
+    /// screens never meet at a hard colour seam (V-08 at rest). The value
+    /// follows the axis that has travelled furthest, so a diagonal drag from
+    /// Home blends with its dominant direction.
+    static func backdropBlend(translation: CGSize, screenSize: CGSize) -> CGFloat {
+        guard screenSize.width > 0, screenSize.height > 0 else { return 0 }
+        let horizontal = abs(translation.width) / screenSize.width
+        let vertical = abs(translation.height) / screenSize.height
+        return clamp(max(horizontal, vertical), min: 0, max: 1)
+    }
+
     /// The page the canvas settles on when a drag that started on `page` and
     /// ended at `translation` is released.
     static func targetPage(

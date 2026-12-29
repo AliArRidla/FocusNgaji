@@ -178,6 +178,42 @@ struct PagerLayoutTests {
         #expect(PagerLayout.targetPage(for: CGSize(width: 300, height: resting), from: .summary, screenSize: screen) == .summary)
     }
 
+    // MARK: - Backdrop blend
+
+    @Test func backdropBlendIsZeroOnHomeAndOneOnEveryOtherRestingPage() {
+        #expect(PagerLayout.backdropBlend(translation: .zero, screenSize: screen) == 0)
+        for page in PagerPage.allCases where page != .home {
+            let resting = PagerLayout.restingTranslation(for: page, screenSize: screen)
+            #expect(PagerLayout.backdropBlend(translation: resting, screenSize: screen) == 1)
+        }
+    }
+
+    @Test func backdropBlendFollowsTheDragPlaneByPlane() {
+        // Halfway from Home to each neighbour.
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: screen.width / 2, height: 0), screenSize: screen) == 0.5)
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: -screen.width / 2, height: 0), screenSize: screen) == 0.5)
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: 0, height: -screen.height / 2), screenSize: screen) == 0.5)
+
+        // A quarter of the way back from a resting page is still mostly canvas.
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: screen.width * 0.75, height: 0), screenSize: screen) == 0.75)
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: -screen.width * 0.75, height: 0), screenSize: screen) == 0.75)
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: 0, height: -screen.height * 0.75), screenSize: screen) == 0.75)
+    }
+
+    @Test func backdropBlendClampsAndUsesTheFurthestAxis() {
+        // Beyond the resting position never blends past flat canvas.
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: 2000, height: -3000), screenSize: screen) == 1)
+        // Diagonal drag from Home: the axis that travelled furthest wins.
+        #expect(
+            PagerLayout.backdropBlend(translation: CGSize(width: screen.width / 2, height: -screen.height / 4), screenSize: screen) == 0.5
+        )
+        #expect(
+            PagerLayout.backdropBlend(translation: CGSize(width: screen.width / 10, height: -screen.height / 2), screenSize: screen) == 0.5
+        )
+        // A screen without a size has nothing to blend.
+        #expect(PagerLayout.backdropBlend(translation: CGSize(width: 200, height: -400), screenSize: .zero) == 0)
+    }
+
     @Test func zeroScreenSizeFallsBackToTheCurrentPage() {
         let zero = CGSize.zero
         #expect(PagerLayout.clampedTranslation(CGSize(width: 100, height: -100), from: .home, screenSize: zero) == .zero)

@@ -230,7 +230,8 @@ struct HomeView: View {
     /// the timer + category overlay, and the Start button.
     private var homeCanvas: some View {
         ZStack {
-            ScreenBackground(style: .gradient)
+            // The Home gradient is drawn by `PagerCanvas`'s shared backdrop,
+            // which cross-fades it with the flat canvas while pages move.
 
             SpriteView(scene: gameScene, options: [.allowsTransparency])
                 .ignoresSafeArea()
