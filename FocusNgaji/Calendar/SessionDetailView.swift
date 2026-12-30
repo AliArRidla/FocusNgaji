@@ -116,7 +116,7 @@ struct SessionDetailView: View {
                     .foregroundStyle(Palette.ink.color)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Palette.pill.color, in: Capsule())
+                    .liquidGlass(in: Capsule())
                     .accessibilityLabel(Text("Manual entry"))
             }
         }

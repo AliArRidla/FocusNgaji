@@ -2,12 +2,30 @@
 //  LiquidGlass.swift
 //  FocusNgaji
 //
-//  Liquid Glass on iOS 26+, with a material/solid fallback for older systems.
+//  Liquid Glass (iOS 26+) is the default surface treatment for controls,
+//  cards, and pinned headers (DECISIONS.md V-08, V-10; ARCHITECTURE.md §7).
+//  Every helper here keeps a material/solid fallback so the design system
+//  still compiles and looks intentional on older systems.
+//
+//  - `liquidGlass(in:tint:interactive:)` dresses a control or card in glass.
+//    Use `interactive: true` for anything tappable (it reacts to touch with
+//    the system glass response) and keep it off for purely decorative fills.
+//  - `glassHeader { … }` pins a header to the top of a scrolling page and
+//    lets the content scroll underneath a soft edge effect.
 //
 
 import SwiftUI
 
 extension View {
+    /// Dresses the view in a Liquid Glass shape.
+    ///
+    /// - Parameters:
+    ///   - shape: Outline of the glass (capsule, circle, rounded rectangle…).
+    ///   - tint: Optional colour tint; `nil` keeps the neutral clear glass.
+    ///     Semantic tokens only, so category colours never sit behind text
+    ///     (V-05).
+    ///   - interactive: `true` for tappable controls so the glass answers
+    ///     touches; `false` for decorative surfaces.
     @ViewBuilder
     func liquidGlass<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
@@ -25,6 +43,9 @@ extension View {
     }
 
     /// Pins `header` to the top and lets scrolling content fade underneath it.
+    ///
+    /// - Parameter header: The header content; laid out above the scrolling
+    ///   content and kept clear of the top safe area.
     @ViewBuilder
     func glassHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
         if #available(iOS 26.0, *) {

@@ -298,7 +298,8 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                    .liquidGlass(in: Capsule(), interactive: true)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Category"))

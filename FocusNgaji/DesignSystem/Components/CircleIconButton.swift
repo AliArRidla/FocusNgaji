@@ -2,8 +2,8 @@
 //  CircleIconButton.swift
 //  FocusNgaji
 //
-//  Circular 44 pt icon button for secondary controls: back arrows, date
-//  chevrons, and the "+" button on the calendar.
+//  Circular 44 pt Liquid Glass icon button for secondary controls: back
+//  arrows, date chevrons, and close buttons (V-10).
 //
 
 import SwiftUI
@@ -29,11 +29,7 @@ struct CircleIconButton: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Palette.ink.color)
                 .frame(width: 44, height: 44)
-                .background(Palette.surface.color, in: Circle())
-                .overlay {
-                    Circle()
-                        .strokeBorder(Palette.line.color, lineWidth: 1)
-                }
+                .liquidGlass(in: Circle(), interactive: true)
                 .contentShape(Circle())
         }
         .buttonStyle(CircleIconButtonStyle())
