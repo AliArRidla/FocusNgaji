@@ -321,6 +321,13 @@ struct HomeView: View {
             PrimaryCapsuleButton(startTitle) {
                 startSession()
             }
+            // Report the measured button size so the scene's capsule obstacle
+            // matches it exactly and tomatoes collide with the button (H-03).
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { size in
+                gameScene.setStartButtonSize(size)
+            }
             .disabled(selectedCategory == nil || session.phase != .idle)
             .opacity(isHomeContentHidden ? 0 : 1)
             .allowsHitTesting(!isHomeContentHidden)
