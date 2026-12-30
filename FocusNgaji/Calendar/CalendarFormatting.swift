@@ -51,6 +51,42 @@ enum CalendarFormatting {
         String(calendar.component(.day, from: date))
     }
 
+    /// Calendar page title, e.g. "Dec 29, Today".
+    static func dayTitle(
+        for date: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        let day = string(from: date, template: "MMMd", calendar: calendar, locale: locale)
+        let suffix: String
+        if calendar.isDateInToday(date) {
+            suffix = "Today"
+        } else if calendar.isDateInYesterday(date) {
+            suffix = "Yesterday"
+        } else {
+            suffix = shortWeekday(for: date, calendar: calendar, locale: locale)
+        }
+        return "\(day), \(suffix)"
+    }
+
+    /// One-letter weekday for the week strip, e.g. "M".
+    static func narrowWeekday(
+        for date: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        string(from: date, template: "EEEEE", calendar: calendar, locale: locale)
+    }
+
+    /// Hour on the day timeline in the locale's style, e.g. "12 PM" or "12".
+    static func axisHour(
+        for date: Date,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        string(from: date, template: "j", calendar: calendar, locale: locale)
+    }
+
     // MARK: - Times
 
     /// Wall-clock time using the locale's short style (24 h or AM/PM).

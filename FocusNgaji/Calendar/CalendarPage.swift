@@ -2,12 +2,9 @@
 //  CalendarPage.swift
 //  FocusNgaji
 //
-//  Weekly calendar page, revealed by swiping right from Home (H-05, #17;
-//  DECISIONS.md T-05, T-06). Defaults to the current week and navigates
-//  across weeks with the chevrons; shows the week's finished sessions as
-//  neutral timeline blocks with category-colour accents (V-09), a session
-//  list (category, time, duration, status/tomato), session detail on tap,
-//  and a "+" button that opens manual time entry (#18).
+//  Calendar page (H-05, #17): day title with view-mode menu and "+", a week
+//  strip, and a scrolling day timeline showing 1-3 days ending on the
+//  selected day. Content scrolls underneath the frosted header.
 //
 
 import SwiftData
@@ -18,34 +15,34 @@ struct CalendarPage: View {
 
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \FocusCategory.sortOrder) private var categories: [FocusCategory]
     @Query(sort: \FocusSession.startDate, order: .reverse) private var sessions: [FocusSession]
 
-    /// Start of the week currently on screen; begins on the current week.
-    @State private var weekStart: Date = WeekTimeline.weekStart(containing: Date())
+    @AppStorage("calendar.visibleDayCount") private var visibleDayCount = 2
+    @State private var selectedDate = Date()
     @State private var selectedSession: WeekSession?
     @State private var showManualEntry = false
 
     var body: some View {
-        PagerPageScaffold(
-            title: "Calendar",
-            subtitle: "Your week at a glance",
-            onBack: onBack,
-            accessory: {
-                CircleIconButton(systemImage: "plus", accessibilityLabel: "Add entry") {
-                    showManualEntry = true
-                }
+        ZStack {
+//            ScreenBackground(style: .canvas)
+
+            DayTimelineView(
+                dates: visibleDates,
+                sessions: sessions,
+                categoriesByID: categoriesByID
+            ) { session in
+                selectedSession = session
             }
-        ) {
-            weekNavigator
-            timelineCard
-            sessionsSection
+            .glassHeader {
+                header
+            }
         }
+        .accessibilityAction(.escape, onBack)
         .sheet(isPresented: $showManualEntry) {
-            ManualEntryView(categories: activeCategories) { session in
-                revealWeek(containing: session.startDate)
+            ManualEntryView(categories: categories.filter { !$0.isArchived }) { session in
+                selectedDate = session.startDate
             }
         }
         .sheet(item: $selectedSession) { session in
@@ -61,277 +58,192 @@ struct CalendarPage: View {
 
     // MARK: - Derived state
 
-    private var currentWeekStart: Date {
-        WeekTimeline.weekStart(containing: Date(), calendar: calendar)
-    }
-
-    private var week: CalendarWeek {
-        WeekTimeline.week(startingAt: weekStart, in: sessions, calendar: calendar)
-    }
-
     private var categoriesByID: [UUID: FocusCategory] {
-        Dictionary(
-            categories.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private var activeCategories: [FocusCategory] {
-        categories.filter { !$0.isArchived }
-    }
-
-    private var isShowingCurrentWeek: Bool {
-        week.start == currentWeekStart
-    }
-
-    private var weekSummaryText: String {
-        CalendarFormatting.weekSummary(
-            sessionCount: week.sessions.count,
-            focusedSeconds: week.sessions.reduce(0) { $0 + $1.block.focusedSeconds }
-        )
-    }
-
-    // MARK: - Week navigator
-
-    private var weekNavigator: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                CircleIconButton(systemImage: "chevron.left", accessibilityLabel: "Previous week") {
-                    shiftWeek(by: -1)
-                }
-
-                VStack(spacing: 3) {
-                    Text(WeekTimeline.title(forWeekStarting: week.start, calendar: calendar, locale: locale))
-                        .font(Typography.cardTitle)
-                        .foregroundStyle(Palette.ink.color)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Text(weekSummaryText)
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.inkSoft.color)
-                }
-                .frame(maxWidth: .infinity)
-
-                CircleIconButton(systemImage: "chevron.right", accessibilityLabel: "Next week") {
-                    shiftWeek(by: 1)
-                }
-            }
-
-            if !isShowingCurrentWeek {
-                PillButton("This week", systemImage: "calendar", variant: .tonal) {
-                    revealWeek(containing: Date())
-                }
-                .accessibilityHint(Text("Jumps back to the current week"))
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - Timeline
-
-    @ViewBuilder
-    private var timelineCard: some View {
-        if week.sessions.isEmpty {
-            emptyTimeline
-        } else {
-            WeekTimelineView(
-                week: week,
-                categoriesByID: categoriesByID
-            ) { session in
-                selectedSession = session
-            }
+    /// Oldest first, so the selected day is the right-most column.
+    private var visibleDates: [Date] {
+        switch mode {
+        case 1: return [selectedDate]
+        case 7: return weekDates
+        default: return [shifted(by: -1), selectedDate]
         }
     }
 
-    private var emptyTimeline: some View {
-        CardPanel {
-            HStack(alignment: .top, spacing: 14) {
-                PagePlaceholderIcon(systemName: "calendar")
+    /// 1, 2 or 7 (week). Anything else stored earlier falls back to 2.
+    private var mode: Int {
+        [1, 2, 7].contains(visibleDayCount) ? visibleDayCount : 2
+    }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("No sessions this week")
-                        .font(Typography.cardTitle)
-                        .foregroundStyle(Palette.ink.color)
-
-                    Text("Start a focus session from Home, or tap + to log ngaji time you did without the timer.")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.inkSoft.color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+    private var weekDates: [Date] {
+        let start = WeekTimeline.weekStart(containing: selectedDate, calendar: calendar)
+        return (0..<WeekTimeline.dayCount).compactMap {
+            calendar.date(byAdding: .day, value: $0, to: start)
         }
     }
 
-    // MARK: - Session list
-
-    private var sessionsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(
-                "Sessions",
-                subtitle: week.sessions.isEmpty ? nil : weekSummaryText
-            )
-
-            if week.sessions.isEmpty {
-                Text("Finished sessions for this week will be listed here.")
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.inkSoft.color)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                CardPanel(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(week.sessions.enumerated()), id: \.element.id) { index, session in
-                            if index > 0 {
-                                Rectangle()
-                                    .fill(Palette.line.color)
-                                    .frame(height: 1)
-                                    .padding(.leading, 42)
-                            }
-
-                            Button {
-                                selectedSession = session
-                            } label: {
-                                SessionRow(
-                                    session: session,
-                                    category: categoriesByID[session.block.categoryID],
-                                    calendar: calendar,
-                                    locale: locale
-                                )
-                            }
-                            .buttonStyle(SessionRowButtonStyle())
-                        }
-                    }
-                }
-            }
-        }
+    private func shifted(by days: Int) -> Date {
+        calendar.date(byAdding: .day, value: days, to: selectedDate) ?? selectedDate
     }
 
-    // MARK: - Actions
+    // MARK: - Header
 
-    private func shiftWeek(by weeks: Int) {
-        let target = WeekTimeline.shiftingWeek(weekStart, by: weeks, calendar: calendar)
-        if reduceMotion {
-            weekStart = target
-        } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                weekStart = target
-            }
-        }
-    }
-
-    /// Shows `date`'s week — used by "This week" and after saving a manual
-    /// entry so the new row is visible immediately even if it was logged in
-    /// another week.
-    private func revealWeek(containing date: Date) {
-        let target = WeekTimeline.weekStart(containing: date, calendar: calendar)
-        if reduceMotion {
-            weekStart = target
-        } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                weekStart = target
-            }
-        }
-    }
-}
-
-// MARK: - Session row
-
-private struct SessionRow: View {
-    let session: WeekSession
-    let category: FocusCategory?
-    let calendar: Calendar
-    let locale: Locale
-
-    private var block: TimelineBlock { session.block }
-
-    private var categoryName: String {
-        category?.name ?? "Session"
-    }
-
-    private var categoryColor: Color {
-        let hex = category?.colorHex ?? TomatoPileProvider.fallbackColorHex
-        return Color(hex: hex) ?? Palette.tomato.color
-    }
-
-    private var statusText: String {
-        block.isManual ? "Manual entry" : CalendarFormatting.statusLabel(for: session.status)
-    }
-
-    private var dateAndTimeText: String {
-        let date = CalendarFormatting.shortDay(for: block.start, calendar: calendar, locale: locale)
-        let time = CalendarFormatting.timeRange(
-            from: block.start,
-            to: block.end,
-            calendar: calendar,
-            locale: locale
-        )
-        return "\(date) · \(time)"
-    }
-
-    private var accessibilityLabel: String {
-        let date = CalendarFormatting.shortDay(for: block.start, calendar: calendar, locale: locale)
-        let time = CalendarFormatting.timeRange(
-            from: block.start,
-            to: block.end,
-            calendar: calendar,
-            locale: locale
-        )
-        let duration = FocusTimeFormatter.spokenString(forSeconds: block.focusedSeconds)
-        let tomato = CalendarFormatting.tomatoLabel(for: session.outcome)
-        return "\(categoryName), \(date), \(time), \(duration), \(statusText), \(tomato)"
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Circle()
-                .fill(categoryColor)
-                .frame(width: 10, height: 10)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(categoryName)
-                    .font(Typography.bodyEmphasis)
+    private var header: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 10) {
+                Text(CalendarFormatting.dayTitle(for: selectedDate, calendar: calendar, locale: locale))
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
                     .foregroundStyle(Palette.ink.color)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
 
-                Text(dateAndTimeText)
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.inkSoft.color)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+
+                modeMenu
+
+                Button {
+                    showManualEntry = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Palette.ink.color)
+                        .frame(width: 40, height: 40)
+                        .liquidGlass(in: Circle(), interactive: true)
+                }
+                .accessibilityLabel(Text("Add entry"))
             }
+            .padding(.horizontal, 28)
 
-            Spacer(minLength: 8)
+            weekStrip
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 16)
+    }
 
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(FocusTimeFormatter.shortDuration(forSeconds: block.focusedSeconds))
-                    .font(Typography.duration)
-                    .foregroundStyle(Palette.ink.color)
+    private var modeMenu: some View {
+        Menu {
+            Picker("Days shown", selection: $visibleDayCount) {
+                Text("1 day").tag(1)
+                Text("2 days").tag(2)
+                Text("Week").tag(7)
+            }
+            Divider()
+            Button("Previous week") { selectedDate = shifted(by: -7) }
+            Button("Next week") { selectedDate = shifted(by: 7) }
+            Button("Today") { selectedDate = Date() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(mode == 7 ? "Week" : "\(mode)D")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Palette.ink.color)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .liquidGlass(in: Capsule(), interactive: true)
+        }
+    }
 
-                HStack(spacing: 5) {
-                    TomatoDot(outcome: session.outcome)
+    private var weekStrip: some View {
+        let dates = weekDates
+        let selected = dates.firstIndex { calendar.isDate($0, inSameDayAs: selectedDate) }
+        // In 2D the previous day is joined to the selected one, when both are in this week.
+        let joined: Int? = mode == 2 ? selected.flatMap { $0 > 0 ? $0 - 1 : nil } : nil
 
-                    Text(statusText)
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.inkSoft.color)
-                        .lineLimit(1)
+        return HStack(spacing: 7) {
+            ForEach(Array(dates.enumerated()), id: \.element) { index, date in
+                let isSelected = index == selected
+                let isJoinedPrevious = index == joined
+                let isInShape = joined != nil && (isSelected || isJoinedPrevious)
+
+                Button {
+                    selectedDate = date
+                } label: {
+                    VStack(spacing: 2) {
+                        Text(CalendarFormatting.narrowWeekday(for: date, calendar: calendar, locale: locale))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                        Text(CalendarFormatting.dayNumber(for: date, calendar: calendar))
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    }
+                    .foregroundStyle(
+                        isSelected ? Color.white
+                            : isJoinedPrevious ? Palette.tomato.color : Palette.inkSoft.color
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background {
+                        if !isInShape {
+                            Color.clear.liquidGlass(
+                                in: RoundedRectangle(cornerRadius: 17, style: .continuous),
+                                tint: isSelected ? Palette.tomato.color : nil
+                            )
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(CalendarFormatting.shortDay(for: date, calendar: calendar, locale: locale)))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .background {
+            if let joined {
+                GeometryReader { geo in
+                    let cell = (geo.size.width - 7 * 6) / 7
+                    JoinedDaysShape(cellWidth: cell, gap: 7)
+                        .fill(LinearGradient(
+                            stops: [
+                                .init(color: Palette.tomato.color.opacity(0.25), location: 0.4),
+                                .init(color: Palette.tomato.color, location: 0.6),
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ))
+                        .frame(width: cell * 2 + 7)
+                        .liquidGlass(in: JoinedDaysShape(cellWidth: cell, gap: 7))
+                        .offset(x: (cell + 7) * CGFloat(joined))
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(accessibilityLabel))
-        .accessibilityAddTraits(.isButton)
+        .padding(.horizontal, 19)
     }
 }
 
-private struct SessionRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+/// Two day pills connected by a pinched neck.
+private struct JoinedDaysShape: Shape {
+    let cellWidth: CGFloat
+    let gap: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let corner = CGSize(width: 17, height: 17)
+        let left = CGRect(x: rect.minX, y: rect.minY, width: cellWidth, height: rect.height)
+        let right = left.offsetBy(dx: cellWidth + gap, dy: 0)
+        let start = left.maxX - 12
+        let end = right.minX + 12
+        let mid = (start + end) / 2
+        let pinch: CGFloat = 7
+
+        var neck = Path()
+        neck.move(to: CGPoint(x: start, y: rect.minY))
+        neck.addCurve(
+            to: CGPoint(x: end, y: rect.minY),
+            control1: CGPoint(x: mid - 5, y: rect.minY + pinch * 1.33),
+            control2: CGPoint(x: mid + 5, y: rect.minY + pinch * 1.33)
+        )
+        neck.addLine(to: CGPoint(x: end, y: rect.maxY))
+        neck.addCurve(
+            to: CGPoint(x: start, y: rect.maxY),
+            control1: CGPoint(x: mid + 5, y: rect.maxY - pinch * 1.33),
+            control2: CGPoint(x: mid - 5, y: rect.maxY - pinch * 1.33)
+        )
+        neck.closeSubpath()
+
+        return Path(roundedRect: left, cornerSize: corner, style: .continuous)
+            .union(neck)
+            .union(Path(roundedRect: right, cornerSize: corner, style: .continuous))
     }
 }
 
