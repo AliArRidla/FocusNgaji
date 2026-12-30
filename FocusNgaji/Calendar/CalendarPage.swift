@@ -2,10 +2,11 @@
 //  CalendarPage.swift
 //  FocusNgaji
 //
-//  Calendar page (H-05, #17): day title with view-mode menu and "+", a week
-//  strip, and a scrolling day timeline showing 1 day, 2 days, or the whole
-//  week (with the selected day as the last column in 1/2-day mode). Content
-//  scrolls underneath a Liquid Glass header that stays pinned at the top.
+//  Calendar page (H-05, H-06, #17): back arrow to Home, day title with
+//  view-mode menu and "+", a week strip, and a scrolling day timeline showing
+//  1 day, 2 days, or the whole week (with the selected day as the last column
+//  in 1/2-day mode). Content scrolls underneath a Liquid Glass header that
+//  stays pinned at the top.
 //
 //  The page paints the flat `canvas` itself only when it is used outside the
 //  pager (`pagerDrawsBackdrop` is false, e.g. previews); inside `PagerCanvas`
@@ -101,6 +102,12 @@ struct CalendarPage: View {
     private var header: some View {
         VStack(spacing: 18) {
             HStack(spacing: 10) {
+                CircleIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: "Back to Home",
+                    action: onBack
+                )
+
                 Text(CalendarFormatting.dayTitle(for: selectedDate, calendar: calendar, locale: locale))
                     .font(.system(size: 26, weight: .heavy, design: .rounded))
                     .foregroundStyle(Palette.ink.color)
