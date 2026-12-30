@@ -8,6 +8,11 @@
 //  scrolling content column. Safe-area padding comes from
 //  `pagerSafeAreaInsets` because the canvas itself ignores the safe area.
 //
+//  Inside `PagerCanvas` the pager draws one shared backdrop that cross-fades
+//  between the Home gradient and the flat `canvas`, so the scaffold skips its
+//  own opaque background there (`pagerDrawsBackdrop`); outside the pager
+//  (previews, standalone use) it still paints the flat `canvas` itself.
+//
 
 import SwiftUI
 
@@ -19,6 +24,7 @@ struct PagerPageScaffold<Content: View, Accessory: View>: View {
     private let content: () -> Content
 
     @Environment(\.pagerSafeAreaInsets) private var safeAreaInsets
+    @Environment(\.pagerDrawsBackdrop) private var pagerDrawsBackdrop
 
     /// - Parameters:
     ///   - title: Large rounded page title.
@@ -43,7 +49,9 @@ struct PagerPageScaffold<Content: View, Accessory: View>: View {
 
     var body: some View {
         ZStack {
-            ScreenBackground(style: .canvas)
+            if !pagerDrawsBackdrop {
+                ScreenBackground(style: .canvas)
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {

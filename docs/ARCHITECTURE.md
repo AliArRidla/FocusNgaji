@@ -229,12 +229,20 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   tile and resting translations, edge clamping, and the flip threshold
   `min(max(20% of the axis, 60 pt), 220 pt)`. Directions follow H-05 literally with the
   content following the finger: Home is at the centre; swiping **right** reveals the weekly
-  calendar (whose tile sits to the left of Home), swiping **down** reveals the summary
-  (tile above Home), and swiping **left** reveals settings (tile to the right of Home).
-  Non-home pages only move back along their own axis and return Home with a swipe in the
-  opposite direction (H-06). `PagerCanvasController` (`@Observable`, `@MainActor`) owns the
-  page, drag translation, and settle animation — a spring (`response 0.38`,
-  `dampingFraction 0.86`), replaced by a short ease-out with Reduce Motion.
+  calendar (whose tile sits to the left of Home), swiping **up** reveals the summary
+  (tile below Home), and swiping **left** reveals settings (tile to the right of Home).
+  Dragging down on Home does nothing (no page below). Non-home pages only move back along
+  their own axis and return Home with a swipe in the opposite direction (H-06).
+  `PagerCanvasController` (`@Observable`, `@MainActor`) owns the page, drag translation,
+  and settle animation — a spring (`response 0.42`, `dampingFraction 0.9`), replaced by a
+  short ease-out with Reduce Motion. Behind the four slabs sits **one shared backdrop**:
+  the Home gradient and the flat `canvas` cross-fade by
+  `PagerLayout.backdropBlend(translation:screenSize:)` (0 at Home, 1 on any other page,
+  following the axis that travelled furthest), and the pages themselves draw no opaque
+  background inside the pager (`pagerDrawsBackdrop` tells `PagerPageScaffold` to skip its
+  own; `HomeView.homeCanvas` has no gradient of its own). At rest each page shows exactly
+  its V-08 background; during a swipe the pages slide over one continuous surface with no
+  hard colour seam.
 - **Gesture ownership** — Home has no SwiftUI drag gesture: `TomatoScene` keeps touches on
   tomatoes for drag/throw, and touches on empty space become a canvas pan reported through
   `onCanvasPanChanged/Ended/Cancelled` (measured in window coordinates so the moving slab
@@ -245,7 +253,9 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   through `pagerSafeAreaInsets`. `PagerCanvas` exposes "Open Calendar / Summary / Settings"
   VoiceOver actions on the container.
 - **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for non-home
-  pages: flat `canvas` background (V-08), a `CircleIconButton` back arrow ("Back to Home",
+  pages: flat `canvas` background (V-08) when used outside the pager; inside `PagerCanvas`
+  the pager's shared backdrop shows through (`pagerDrawsBackdrop`). It carries a
+  `CircleIconButton` back arrow ("Back to Home",
   H-06), an optional trailing `accessory` on the back-arrow row (the calendar's "+" button),
   the `Typography.screenTitle` title with a short subtitle, and a scrolling content column
   with safe-area padding. `CalendarPage` uses it with the "+" accessory; `SummaryPage` and
@@ -285,7 +295,8 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   `.buttonSheen`, `.buttonShade`, `.line`, gradients) locked to `DECISIONS.md`
   (V-01, V-04, V-06) by `DesignSystemTests`.
 - Backgrounds: gradient Home, flat `canvas` on every other page (`ScreenBackground(style:)`,
-  V-08).
+  V-08). Inside `PagerCanvas` one shared backdrop draws both and cross-fades between them
+  while pages move, so at rest the rule holds and during swipes the surface stays continuous.
 - Typography helpers: SF Pro Rounded everywhere; 92 pt bold rounded timer, `.metric` /
   `.metricUnit` for summary numbers, tabular digits for changing numerals (V-07).
 - Shared components: `PrimaryCapsuleButton`, `PillButton` (tonal/outline), `CircleIconButton`,

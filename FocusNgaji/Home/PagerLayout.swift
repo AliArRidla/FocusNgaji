@@ -9,7 +9,7 @@
 //  Directions follow H-05 literally, with the content following the finger:
 //  - swipe right → weekly calendar, which sits to the left of Home
 //  - swipe left → settings, which sits to the right of Home
-//  - swipe down → summary, which sits above Home
+//  - swipe up → summary, which sits below Home
 //  Every non-home page returns to Home with a swipe in the opposite direction
 //  (H-06); there are no pages further out.
 //
@@ -25,7 +25,7 @@ enum PagerPage: Int, CaseIterable, Identifiable, Sendable {
     case home
     /// Weekly calendar, revealed by swiping right from Home.
     case calendar
-    /// Summary, revealed by swiping down from Home.
+    /// Summary, revealed by swiping up from Home.
     case summary
     /// Settings, revealed by swiping left from Home.
     case settings
@@ -53,7 +53,7 @@ enum PagerLayout {
         case .calendar:
             return CGSize(width: screenSize.width, height: 0)
         case .summary:
-            return CGSize(width: 0, height: screenSize.height)
+            return CGSize(width: 0, height: -screenSize.height)
         case .settings:
             return CGSize(width: -screenSize.width, height: 0)
         }
@@ -80,7 +80,7 @@ enum PagerLayout {
         case .home:
             return CGSize(
                 width: clamp(translation.width, min: -width, max: width),
-                height: clamp(translation.height, min: 0, max: height)
+                height: clamp(translation.height, min: -height, max: 0)
             )
         case .calendar:
             // Calendar rests at +W; Home is towards 0, nothing lies further right.
@@ -89,14 +89,29 @@ enum PagerLayout {
             // Settings rests at -W; Home is towards 0, nothing lies further left.
             return CGSize(width: clamp(translation.width, min: -width, max: 0), height: 0)
         case .summary:
-            // Summary rests at +H; Home is towards 0, nothing lies further down.
-            return CGSize(width: 0, height: clamp(translation.height, min: 0, max: height))
+            // Summary rests at -H; Home is towards 0, nothing lies further up.
+            return CGSize(width: 0, height: clamp(translation.height, min: -height, max: 0))
         }
     }
 
     /// Minimum drag distance in points for an axis of `dimension` points.
     static func threshold(forDimension dimension: CGFloat) -> CGFloat {
         clamp(dimension * distanceRatio, min: minimumThreshold, max: maximumThreshold)
+    }
+
+    /// How far the canvas is from Home, from `0` (Home at rest: gradient
+    /// backdrop) to `1` (a non-home page at rest: flat `canvas` backdrop).
+    ///
+    /// Drives the one shared backdrop that cross-fades between the Home
+    /// gradient and the flat `canvas` as the pages move, so neighbouring
+    /// screens never meet at a hard colour seam (V-08 at rest). The value
+    /// follows the axis that has travelled furthest, so a diagonal drag from
+    /// Home blends with its dominant direction.
+    static func backdropBlend(translation: CGSize, screenSize: CGSize) -> CGFloat {
+        guard screenSize.width > 0, screenSize.height > 0 else { return 0 }
+        let horizontal = abs(translation.width) / screenSize.width
+        let vertical = abs(translation.height) / screenSize.height
+        return clamp(max(horizontal, vertical), min: 0, max: 1)
     }
 
     /// The page the canvas settles on when a drag that started on `page` and
@@ -123,13 +138,13 @@ enum PagerLayout {
                 if dx < 0 { return .settings }
                 return .home
             }
-            return dy >= verticalThreshold ? .summary : .home
+            return dy <= -verticalThreshold ? .summary : .home
         case .calendar:
             return dx <= -horizontalThreshold ? .home : .calendar
         case .settings:
             return dx >= horizontalThreshold ? .home : .settings
         case .summary:
-            return dy <= -verticalThreshold ? .home : .summary
+            return dy >= verticalThreshold ? .home : .summary
         }
     }
 

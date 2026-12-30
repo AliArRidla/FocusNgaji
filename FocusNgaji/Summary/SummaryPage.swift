@@ -2,7 +2,7 @@
 //  SummaryPage.swift
 //  FocusNgaji
 //
-//  Summary page, revealed by swiping down from Home (H-05, #19). Time per
+//  Summary page, revealed by swiping up from Home (H-05, #19). Time per
 //  category, tomato totals, and the gentle streak arrive in #19; this page
 //  currently carries the pager scaffold and a short note so the swipe and
 //  back arrow are usable today.
