@@ -7,11 +7,12 @@
 //  canvas, and which page a released drag lands on.
 //
 //  Directions follow H-05 literally, with the content following the finger:
-//  - swipe right → weekly calendar, which sits to the left of Home
-//  - swipe left → settings, which sits to the right of Home
+//  - swipe right → settings, which sits to the left of Home
+//  - swipe left → weekly calendar, which sits to the right of Home
 //  - swipe up → summary, which sits below Home
 //  Every non-home page returns to Home with a swipe in the opposite direction
-//  (H-06); there are no pages further out.
+//  (H-06); there are no pages further out. Calendar and Settings swapped
+//  sides on Dec 30, 2026 at the owner's request (H-05 revision).
 //
 //  Dragging is locked to one axis: as soon as a drag travels as far as
 //  `axisLockDistance`, whichever axis moved more wins and the canvas follows
@@ -30,11 +31,11 @@ import CoreGraphics
 enum PagerPage: Int, CaseIterable, Identifiable, Sendable {
     /// The tomato pile, timer, category selector, and Start button.
     case home
-    /// Weekly calendar, revealed by swiping right from Home.
+    /// Weekly calendar, revealed by swiping left from Home (tile right of Home).
     case calendar
-    /// Summary, revealed by swiping up from Home.
+    /// Summary, revealed by swiping up from Home (tile below Home).
     case summary
-    /// Settings, revealed by swiping left from Home.
+    /// Settings, revealed by swiping right from Home (tile left of Home).
     case settings
 
     var id: Self { self }
@@ -68,11 +69,11 @@ enum PagerLayout {
         case .home:
             return .zero
         case .calendar:
-            return CGSize(width: screenSize.width, height: 0)
+            return CGSize(width: -screenSize.width, height: 0)
         case .summary:
             return CGSize(width: 0, height: -screenSize.height)
         case .settings:
-            return CGSize(width: -screenSize.width, height: 0)
+            return CGSize(width: screenSize.width, height: 0)
         }
     }
 
@@ -100,11 +101,11 @@ enum PagerLayout {
                 height: clamp(translation.height, min: -height, max: 0)
             )
         case .calendar:
-            // Calendar rests at +W; Home is towards 0, nothing lies further right.
-            return CGSize(width: clamp(translation.width, min: 0, max: width), height: 0)
-        case .settings:
-            // Settings rests at -W; Home is towards 0, nothing lies further left.
+            // Calendar rests at -W; Home is towards 0 (+x), nothing lies further left.
             return CGSize(width: clamp(translation.width, min: -width, max: 0), height: 0)
+        case .settings:
+            // Settings rests at +W; Home is towards 0 (-x), nothing lies further right.
+            return CGSize(width: clamp(translation.width, min: 0, max: width), height: 0)
         case .summary:
             // Summary rests at -H; Home is towards 0, nothing lies further up.
             return CGSize(width: 0, height: clamp(translation.height, min: -height, max: 0))
@@ -191,15 +192,19 @@ enum PagerLayout {
             // Whichever axis moved more decides the direction.
             if abs(dx) >= abs(dy) {
                 guard abs(dx) >= horizontalThreshold else { return .home }
-                if dx > 0 { return .calendar }
-                if dx < 0 { return .settings }
+                // Swiping right pulls in the tile on the left: Settings.
+                if dx > 0 { return .settings }
+                // Swiping left pulls in the tile on the right: Calendar.
+                if dx < 0 { return .calendar }
                 return .home
             }
             return dy <= -verticalThreshold ? .summary : .home
         case .calendar:
-            return dx <= -horizontalThreshold ? .home : .calendar
+            // Calendar rests at -W; returning Home means moving right (+x).
+            return dx >= horizontalThreshold ? .home : .calendar
         case .settings:
-            return dx >= horizontalThreshold ? .home : .settings
+            // Settings rests at +W; returning Home means moving left (-x).
+            return dx <= -horizontalThreshold ? .home : .settings
         case .summary:
             return dy >= verticalThreshold ? .home : .summary
         }

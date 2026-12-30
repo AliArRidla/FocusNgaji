@@ -2,7 +2,7 @@
 //  SettingsPage.swift
 //  FocusNgaji
 //
-//  Settings page, revealed by swiping left from Home (H-05, H-07, #20).
+//  Settings page, revealed by swiping right from Home (H-05, H-07, #20).
 //  Durations and cycles, per-category durations, category management, pile
 //  range, app blocking, and about arrive in #20; this page currently carries
 //  the pager scaffold and a short note so the swipe and back arrow are usable

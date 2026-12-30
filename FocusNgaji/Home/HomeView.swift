@@ -7,7 +7,7 @@
 //  rounded duration label (tap → duration picker), the single category
 //  selector under it (tap → category picker), and the Start button at 25%
 //  from the bottom. Home is the centre page of the four-page `PagerCanvas`
-//  (swipe right → calendar, up → summary, left → settings; H-05, H-06).
+//  (swipe right → settings, up → summary, left → calendar; H-05, H-06).
 //  Full-screen pickers fade in over the same layout, the preparing overlay
 //  covers the AlarmKit prompt, and the focus screen sits on top while a
 //  session runs (DECISIONS.md H-01–H-06; ARCHITECTURE.md §6).
@@ -101,9 +101,9 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            // Four-page canvas: Home at the centre, calendar to the right
-            // swipe, summary revealed by swiping up (tile below), settings
-            // to the left (H-05, #16).
+            // Four-page canvas: Home at the centre, settings to the left
+            // (swipe right), calendar to the right (swipe left), summary
+            // below (swipe up) (H-05, #16).
             pagerContent
 
             // Duration picker: fades in over the Home layout (H-04, #12).
