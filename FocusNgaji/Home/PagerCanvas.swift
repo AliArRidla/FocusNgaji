@@ -16,6 +16,10 @@
 //  - Non-home slabs carry a SwiftUI `DragGesture` that only moves back along
 //    the axis they came from (their return swipe). Vertical scrolling on those
 //    pages keeps working because the gesture is simultaneous.
+//  - The controller latches every drag to one axis once it leaves the dead
+//    zone (`PagerLayout.dragAxis`), so Home cannot be dragged diagonally, a
+//    mostly vertical scroll on Calendar/Summary never slides the page, and
+//    Calendar only ever moves horizontally back to Home.
 //  - Home has no SwiftUI drag gesture. Its SpriteKit scene owns touches:
 //    touches on a tomato drag/throw it, and touches on empty space are
 //    forwarded here as pan callbacks, so page swipes never fight tomato
@@ -47,6 +51,11 @@ final class PagerCanvasController {
     private(set) var screenSize: CGSize = .zero
     /// Mirrors `accessibilityReduceMotion`; shortens the settle when on.
     var reduceMotion = false
+
+    /// The axis the current drag is locked to, decided once the finger has
+    /// travelled beyond `PagerLayout.axisLockDistance`. Nil before then and
+    /// between drags, so a drag can never switch axes halfway through.
+    private(set) var dragAxis: PagerDragAxis?
 
     /// Translation of the current page when the drag began.
     private var dragStart: CGSize = .zero
@@ -81,17 +90,34 @@ final class PagerCanvasController {
         isDragging = true
         dragStart = restingTranslation
         dragTranslation = dragStart
+        dragAxis = nil
     }
 
     /// Updates the drag with the total translation since the drag began
-    /// (x right, y down, points).
+    /// (x right, y down, points). The first movement past
+    /// `PagerLayout.axisLockDistance` latches the drag to one axis and every
+    /// later update stays on that axis, so pages never slide diagonally.
     func updateDrag(translation: CGSize) {
         guard isDragging else { return }
-        let raw = CGSize(
-            width: dragStart.width + translation.width,
-            height: dragStart.height + translation.height
+        if dragAxis == nil {
+            dragAxis = PagerLayout.dragAxis(for: translation)
+        }
+        guard let axis = dragAxis else {
+            // Inside the dead zone: stay where the drag started.
+            dragTranslation = PagerLayout.clampedTranslation(
+                dragStart,
+                from: page,
+                screenSize: screenSize
+            )
+            return
+        }
+        dragTranslation = PagerLayout.lockedTranslation(
+            from: dragStart,
+            drag: translation,
+            axis: axis,
+            page: page,
+            screenSize: screenSize
         )
-        dragTranslation = PagerLayout.clampedTranslation(raw, from: page, screenSize: screenSize)
     }
 
     /// Ends the drag and settles on the page the gesture earned.
@@ -123,6 +149,7 @@ final class PagerCanvasController {
         let changes = {
             self.page = target
             self.isDragging = false
+            self.dragAxis = nil
             self.dragTranslation = resting
         }
         if animated {
@@ -156,47 +183,51 @@ extension EnvironmentValues {
 
 // MARK: - Canvas view
 
-/// Full-screen clipped canvas holding the four pages. Each slab is laid out
-/// at its tile position plus the controller's translation.
+/// Full-screen clipped canvas holding the four pages over one shared
+/// backdrop.
+///
+/// The page contents are built **once** when the canvas is created and handed
+/// to each slab as a stored value. `PagerCanvas.body` itself reads no
+/// observable controller state, so dragging only re-evaluates the small
+/// `PagerBackdrop` and `PagerSlab` wrappers (their offset and hit testing) —
+/// the heavy page bodies (Home, Calendar, Summary, Settings) are not rebuilt
+/// on every drag frame. That keeps swipes at full frame rate and makes the
+/// pages feel solid the moment they settle.
 struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: View, SettingsContent: View>: View {
     let controller: PagerCanvasController
 
-    private let homeContent: () -> HomeContent
-    private let calendarContent: () -> CalendarContent
-    private let summaryContent: () -> SummaryContent
-    private let settingsContent: () -> SettingsContent
+    private let homeContent: HomeContent
+    private let calendarContent: CalendarContent
+    private let summaryContent: SummaryContent
+    private let settingsContent: SettingsContent
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @State private var windowInsets = EdgeInsets()
 
     init(
         controller: PagerCanvasController,
-        @ViewBuilder home: @escaping () -> HomeContent,
-        @ViewBuilder calendar: @escaping () -> CalendarContent,
-        @ViewBuilder summary: @escaping () -> SummaryContent,
-        @ViewBuilder settings: @escaping () -> SettingsContent
+        @ViewBuilder home: () -> HomeContent,
+        @ViewBuilder calendar: () -> CalendarContent,
+        @ViewBuilder summary: () -> SummaryContent,
+        @ViewBuilder settings: () -> SettingsContent
     ) {
         self.controller = controller
-        self.homeContent = home
-        self.calendarContent = calendar
-        self.summaryContent = summary
-        self.settingsContent = settings
+        // Evaluate the page builders once here instead of on every body pass.
+        self.homeContent = home()
+        self.calendarContent = calendar()
+        self.summaryContent = summary()
+        self.settingsContent = settings()
     }
 
     var body: some View {
         GeometryReader { geo in
-            let blend = PagerLayout.backdropBlend(
-                translation: controller.translation,
-                screenSize: geo.size
-            )
             ZStack(alignment: .topLeading) {
-                backdrop(blend: blend)
+                PagerBackdrop(controller: controller, screenSize: geo.size)
 
-                slab(.home, screenSize: geo.size) { homeContent() }
-                slab(.calendar, screenSize: geo.size) { calendarContent() }
-                slab(.summary, screenSize: geo.size) { summaryContent() }
-                slab(.settings, screenSize: geo.size) { settingsContent() }
+                PagerSlab(controller: controller, page: .home, screenSize: geo.size, content: homeContent)
+                PagerSlab(controller: controller, page: .calendar, screenSize: geo.size, content: calendarContent)
+                PagerSlab(controller: controller, page: .summary, screenSize: geo.size, content: summaryContent)
+                PagerSlab(controller: controller, page: .settings, screenSize: geo.size, content: settingsContent)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .background(Palette.canvas.color)
@@ -236,12 +267,25 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
         }
         .ignoresSafeArea()
     }
+}
 
-    /// The single backdrop behind every slab: the Home gradient and the flat
-    /// `canvas` cross-fade by `blend` (0 = Home at rest, 1 = any other page at
-    /// rest), so at rest each page shows exactly its V-08 background while a
-    /// swipe transitions one continuous surface instead of two tiles.
-    private func backdrop(blend: CGFloat) -> some View {
+/// The single backdrop behind every slab: the Home gradient and the flat
+/// `canvas` cross-fade by `PagerLayout.backdropBlend` (0 = Home at rest, 1 =
+/// any other page at rest), so at rest each page shows exactly its V-08
+/// background while a swipe transitions one continuous surface instead of two
+/// tiles. Isolated in its own view so only this layer re-evaluates while the
+/// canvas moves.
+private struct PagerBackdrop: View {
+    let controller: PagerCanvasController
+    let screenSize: CGSize
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let blend = PagerLayout.backdropBlend(
+            translation: controller.translation,
+            screenSize: screenSize
+        )
         ZStack {
             Palette.canvas.color
             Palette.screenGradient(for: colorScheme)
@@ -249,20 +293,25 @@ struct PagerCanvas<HomeContent: View, CalendarContent: View, SummaryContent: Vie
         }
         .ignoresSafeArea()
     }
+}
 
-    /// One full-screen page slab at its tile position plus the live
-    /// translation. Only the current page accepts touches and VoiceOver.
+/// One full-screen page slab at its tile position plus the live translation.
+/// Only the current page accepts touches and VoiceOver. The controller's
+/// `translation` and `page` are read here — in the small wrapper — so the
+/// page's own view body is untouched while the canvas moves.
+private struct PagerSlab<Content: View>: View {
+    let controller: PagerCanvasController
+    let page: PagerPage
+    let screenSize: CGSize
+    let content: Content
+
     @ViewBuilder
-    private func slab<Content: View>(
-        _ page: PagerPage,
-        screenSize: CGSize,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
+    var body: some View {
         let isCurrent = controller.page == page
         let tile = PagerLayout.tileOffset(for: page, screenSize: screenSize)
         let translation = controller.translation
 
-        let slabContent = content()
+        let slabContent = content
             .frame(width: screenSize.width, height: screenSize.height, alignment: .topLeading)
             .offset(
                 x: tile.width + translation.width,

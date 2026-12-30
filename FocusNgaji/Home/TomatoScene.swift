@@ -7,10 +7,14 @@
 //  device tilt through the accelerometer, collide with soft impact haptics,
 //  and can be dragged and thrown (DECISIONS.md H-01, H-02; ARCHITECTURE.md §6).
 //
-//  Differences from Dzikr: the Start button lives in SwiftUI above the scene,
-//  tomatoes are coloured by category (or yellow, T-02) and drawn procedurally
-//  by `TomatoNode`, and the scene diffs the supplied pile by session id so a
-//  completed session spawns exactly once.
+//  Differences from Dzikr: the Start button is drawn and tapped in SwiftUI
+//  above the scene, tomatoes are coloured by category (or yellow, T-02) and
+//  drawn procedurally by `TomatoNode`, and the scene diffs the supplied pile
+//  by session id so a completed session spawns exactly once. Like Dzikr's
+//  Start Focus node, the scene still carries a static capsule body at the
+//  button's position (`HomeLayout.startButtonCenter` / `startButtonCapsule`),
+//  so tomatoes collide with the button and pile on top of it instead of
+//  passing through (H-03).
 //
 //  Touches on a tomato drag and throw it. Touches on empty space become a
 //  canvas pan forwarded to the pager (H-05, H-06), so page swipes and tomato
@@ -30,8 +34,10 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         static let tomatoScale: CGFloat = TomatoNode.physicsScale
         static let wallCategory: UInt32 = 1 << 0
         static let tomatoCategory: UInt32 = 1 << 1
+        static let buttonCategory: UInt32 = 1 << 2
         static let wallRestitution: CGFloat = 0.3
         static let tomatoRestitution: CGFloat = 0.3
+        static let buttonRestitution: CGFloat = 0.3
         static let tomatoFriction: CGFloat = 0.5
         static let gravitySensitivity: CGFloat = 5.0
         static let defaultGravity = CGVector(dx: 0, dy: -9.8)
@@ -78,6 +84,11 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
     private var tomatoNodes: [UUID: TomatoNode] = [:]
     private var pendingPile: [PileTomato]?
     private var isSceneActive = false
+
+    /// Static capsule obstacle under the SwiftUI Start button, so the button
+    /// is solid the way Dzikr's in-scene Start Focus button is.
+    private var startButtonObstacle: SKNode?
+    private var startButtonSize = HomeLayout.defaultStartButtonSize
 
     private var lastHapticTime: TimeInterval = 0
 
@@ -141,6 +152,64 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         }
     }
 
+    // MARK: - Start button obstacle
+
+    /// Keeps the button obstacle aligned with the SwiftUI Start button that
+    /// `HomeView` draws on top of the scene. Called with the button's measured
+    /// size; the centre comes from `HomeLayout.buttonBottomRatio`.
+    func setStartButtonSize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0, size != startButtonSize else { return }
+        startButtonSize = size
+        updateStartButtonObstacle()
+    }
+
+    /// Replaces the capsule obstacle at the Start button's current position
+    /// and size. The capsule body is one rectangle plus two end circles, the
+    /// same construction as Dzikr's Start Focus node.
+    private func updateStartButtonObstacle() {
+        guard size.width > 0, size.height > 0 else { return }
+        startButtonObstacle?.removeFromParent()
+
+        let center = HomeLayout.startButtonCenter(in: size)
+        let parts = HomeLayout.startButtonCapsule(center: center, size: startButtonSize)
+        let body = SKPhysicsBody(bodies: [
+            SKPhysicsBody(
+                rectangleOf: parts.rectangle.size,
+                center: CGPoint(
+                    x: parts.rectangle.midX - center.x,
+                    y: parts.rectangle.midY - center.y
+                )
+            ),
+            SKPhysicsBody(
+                circleOfRadius: parts.endRadius,
+                center: CGPoint(
+                    x: parts.leftCenter.x - center.x,
+                    y: parts.leftCenter.y - center.y
+                )
+            ),
+            SKPhysicsBody(
+                circleOfRadius: parts.endRadius,
+                center: CGPoint(
+                    x: parts.rightCenter.x - center.x,
+                    y: parts.rightCenter.y - center.y
+                )
+            ),
+        ])
+        body.isDynamic = false
+        body.restitution = Physics.buttonRestitution
+        body.friction = Physics.tomatoFriction
+        body.categoryBitMask = Physics.buttonCategory
+        body.collisionBitMask = Physics.tomatoCategory
+        body.contactTestBitMask = Physics.tomatoCategory
+
+        let node = SKNode()
+        node.name = "startButtonObstacle"
+        node.position = center
+        node.physicsBody = body
+        addChild(node)
+        startButtonObstacle = node
+    }
+
     // MARK: - Layout
 
     private func updateLayout() {
@@ -149,6 +218,8 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         physicsBody = SKPhysicsBody(edgeLoopFrom: frame)
         physicsBody?.restitution = Physics.wallRestitution
         physicsBody?.categoryBitMask = Physics.wallCategory
+
+        updateStartButtonObstacle()
     }
 
     private var isReadyForPile: Bool {
@@ -242,8 +313,8 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         body.restitution = Physics.tomatoRestitution
         body.friction = Physics.tomatoFriction
         body.categoryBitMask = Physics.tomatoCategory
-        body.collisionBitMask = Physics.wallCategory | Physics.tomatoCategory
-        body.contactTestBitMask = Physics.wallCategory | Physics.tomatoCategory
+        body.collisionBitMask = Physics.wallCategory | Physics.tomatoCategory | Physics.buttonCategory
+        body.contactTestBitMask = Physics.wallCategory | Physics.tomatoCategory | Physics.buttonCategory
         node.physicsBody = body
 
         addChild(node)

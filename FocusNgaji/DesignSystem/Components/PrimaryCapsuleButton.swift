@@ -2,8 +2,10 @@
 //  PrimaryCapsuleButton.swift
 //  FocusNgaji
 //
-//  Filled capsule button used for the primary action on a screen. Mirrors the
-//  reference's chunky pill: tall hit area, soft top sheen and a gentle shadow.
+//  Primary capsule button used for the primary action on a screen (Start
+//  Focus, Done, Save entry). Mirrors the reference's chunky pill: tall hit
+//  area on a Liquid Glass capsule tinted with `Palette.button`, with white
+//  label text and a gentle press response (V-10).
 //
 
 import SwiftUI
@@ -35,8 +37,7 @@ struct PrimaryCapsuleButton: View {
     }
 }
 
-/// Capsule fill, label typography, sheen, shadow, and press feedback for
-/// primary actions.
+/// Glass capsule, label typography, and press feedback for primary actions.
 ///
 /// Use it directly when a plain `Button` needs the same look:
 /// `Button("Start focus") { … }.buttonStyle(.primaryCapsule)`.
@@ -52,30 +53,8 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
             .padding(.horizontal, 36)
             .padding(.vertical, 20)
             .frame(minHeight: 64)
-            .background {
-                Capsule()
-                    .fill(Palette.button.color)
-                    .overlay {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Palette.buttonSheen.color, location: 0),
-                                        .init(color: .clear, location: 0.5),
-                                        .init(color: Palette.buttonShade.color, location: 1),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    }
-            }
+            .liquidGlass(in: Capsule(), tint: Palette.button.color, interactive: true)
             .contentShape(Capsule())
-            .shadow(
-                color: isEnabled ? Palette.buttonShade.color.opacity(0.8) : .clear,
-                radius: configuration.isPressed ? 4 : 12,
-                y: configuration.isPressed ? 2 : 6
-            )
             .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)

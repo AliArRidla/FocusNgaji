@@ -207,85 +207,109 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   Dzikr's `spawnItem`, a rebuilt batch spread across the width), removed sessions are dropped,
   and existing nodes are not disturbed. `TomatoSpawnLayout` is the pure helper that keeps
   every spawned circle fully inside the scene frame — spawning above the frame would land the
-  tomato on the invisible outside of the closed edge loop (#46). `setActive(_:)` pauses the
-  scene and stops accelerometer updates whenever Home
-  is hidden (duration/category picker, preparing, focus screen) or the app leaves the
-  foreground.
+  tomato on the invisible outside of the closed edge loop (#46). **The Start button is a
+  solid obstacle** (H-03): the scene keeps a static capsule physics body — one middle
+  rectangle plus two end circles, the same construction as Dzikr's in-scene Start Focus node —
+  at `HomeLayout.startButtonCenter(in:)` (25% from the bottom) with the button size that
+  `HomeView` reports through `onGeometryChange`; tomatoes collide and contact-test against
+  it, so they bounce off the button and pile on top instead of falling through it.
+  `setActive(_:)` pauses the scene and stops accelerometer updates whenever Home is hidden
+  (duration/category picker, preparing, focus screen, another pager page) or the app leaves
+  the foreground.
 - **`HomeView` overlays (SwiftUI)** — the large rounded duration in `Palette.timer` (92 pt,
   centred around 34% of the screen height; tap → `DurationPickerView`), the single category
-  selector underneath (colour dot + `ink` name + chevron; tap → `CategoryPickerView` with
-  horizontally scrollable `CategoryChip`s), and `PrimaryCapsuleButton("Start Focus")` at
-  25% from the bottom floating above the pile (H-03). The selected category's
-  `focusMinutes` drives the label; a picker change is stored back on that category (H-04).
-  No navigation hints on Home (H-05). `HomePlaceholderView` is retired.
+  selector underneath (a Liquid Glass capsule with colour dot + `ink` name + chevron; tap →
+  `CategoryPickerView` with horizontally scrollable `CategoryChip`s), and
+  `PrimaryCapsuleButton("Start Focus")` — a Liquid Glass capsule tinted with `Palette.button`
+  — at 25% from the bottom above the pile (H-03). The selected category's `focusMinutes`
+  drives the label; a picker change is stored back on that category (H-04). No navigation
+  hints on Home (H-05). `HomePlaceholderView` is retired.
 - **`DurationPickerView`** — full-screen flat-`canvas` overlay ported from Dzikr's ruler:
   0 (stopwatch) and 5…180 in 5-minute steps, snapping, per-minute selection haptics, a
-  `TomatoSize` preview in the category tint, a stopwatch explanation at 0, and Done at the
-  same 25% position as Start. VoiceOver exposes it as an adjustable control.
-- **`CategoryPickerView`** — full-screen flat-`canvas` overlay; selecting a chip persists
-  `AppSettings.selectedCategoryID` and closes the picker.
+  `TomatoSize` preview in the category tint, a stopwatch explanation at 0, and a Liquid Glass
+  Done at the same 25% position as Start. VoiceOver exposes it as an adjustable control.
+- **`CategoryPickerView`** — full-screen flat-`canvas` overlay with a glass close button;
+  selecting a chip persists `AppSettings.selectedCategoryID` and closes the picker.
 - **`PagerCanvas`** (`Home/PagerCanvas.swift`, `Home/PagerLayout.swift`, #16) — the
   four-page canvas. `PagerPage` names the pages and `PagerLayout` holds the pure geometry:
-  tile and resting translations, edge clamping, and the flip threshold
-  `min(max(20% of the axis, 60 pt), 220 pt)`. Directions follow H-05 literally with the
-  content following the finger: Home is at the centre; swiping **right** reveals the weekly
-  calendar (whose tile sits to the left of Home), swiping **up** reveals the summary
-  (tile below Home), and swiping **left** reveals settings (tile to the right of Home).
-  Dragging down on Home does nothing (no page below). Non-home pages only move back along
-  their own axis and return Home with a swipe in the opposite direction (H-06).
-  `PagerCanvasController` (`@Observable`, `@MainActor`) owns the page, drag translation,
-  and settle animation — a spring (`response 0.42`, `dampingFraction 0.9`), replaced by a
-  short ease-out with Reduce Motion. Behind the four slabs sits **one shared backdrop**:
-  the Home gradient and the flat `canvas` cross-fade by
+  tile and resting translations, edge clamping, the flip threshold
+  `min(max(20% of the axis, 60 pt), 220 pt)`, the axis lock, and `backdropBlend`. Directions
+  follow H-05 literally with the content following the finger: Home is at the centre;
+  swiping **right** reveals the weekly calendar (whose tile sits to the left of Home),
+  swiping **up** reveals the summary (tile below Home), and swiping **left** reveals
+  settings (tile to the right of Home). Dragging down on Home does nothing (no page below).
+  Non-home pages only move back along their own axis and return Home with a swipe in the
+  opposite direction (H-06). **Drags are locked to one axis**: after an 8 pt dead zone,
+  `PagerLayout.dragAxis(for:)` latches whichever axis moved more and
+  `PagerLayout.lockedTranslation(from:drag:axis:page:screenSize:)` keeps only that axis for
+  the rest of the gesture. Home therefore never slides diagonally like a free canvas, and a
+  mostly vertical scroll on Calendar, Summary, or Settings never nudges those pages
+  sideways. `PagerCanvasController` (`@Observable`, `@MainActor`) owns the page, drag
+  translation, latched axis (`dragAxis`), and settle animation — a spring (`response 0.42`,
+  `dampingFraction 0.9`), replaced by a short ease-out with Reduce Motion. Behind the four
+  slabs sits **one shared backdrop**: the Home gradient and the flat `canvas` cross-fade by
   `PagerLayout.backdropBlend(translation:screenSize:)` (0 at Home, 1 on any other page,
   following the axis that travelled furthest), and the pages themselves draw no opaque
-  background inside the pager (`pagerDrawsBackdrop` tells `PagerPageScaffold` to skip its
-  own; `HomeView.homeCanvas` has no gradient of its own). At rest each page shows exactly
-  its V-08 background; during a swipe the pages slide over one continuous surface with no
-  hard colour seam.
+  background inside the pager (`pagerDrawsBackdrop` tells `PagerPageScaffold` and
+  `CalendarPage` to skip their own; `HomeView.homeCanvas` has no gradient of its own). At
+  rest each page shows exactly its V-08 background; during a swipe the pages slide over one
+  continuous surface with no hard colour seam. **Stable page contents:** `PagerCanvas` builds
+  each page once when it is created and stores it in a `PagerSlab`; the canvas body reads no
+  observable controller state, and only the small `PagerBackdrop` and `PagerSlab` wrappers
+  observe `translation`/`page`. Drag and settle frames therefore re-evaluate offsets and hit
+  testing without rebuilding Home, Calendar, Summary, or Settings, which keeps swipes smooth
+  and pages immediately solid once they settle. `DayTimelineView` also builds each distinct
+  week once per body pass instead of once per visible column, so week mode is one
+  `WeekTimeline.week` call rather than seven.
 - **Gesture ownership** — Home has no SwiftUI drag gesture: `TomatoScene` keeps touches on
   tomatoes for drag/throw, and touches on empty space become a canvas pan reported through
   `onCanvasPanChanged/Ended/Cancelled` (measured in window coordinates so the moving slab
-  does not cancel the gesture). Non-home slabs attach a simultaneous `DragGesture` in
-  `.global` coordinates, so scrolling on those pages keeps working. Only the current page
+  does not cancel the gesture); the controller latches the pan to one axis. Non-home slabs
+  attach a simultaneous `DragGesture` in `.global` coordinates, so scrolling on those pages
+  keeps working; the same axis latch means a vertical scroll on Calendar never drags it
+  sideways, and a horizontal drag only moves it back towards Home. Only the current page
   accepts touches and VoiceOver focus; every slab is clipped to the full-screen canvas,
   which ignores the safe area. A window probe passes the real safe-area insets to pages
   through `pagerSafeAreaInsets`. `PagerCanvas` exposes "Open Calendar / Summary / Settings"
   VoiceOver actions on the container.
-- **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for non-home
-  pages: flat `canvas` background (V-08) when used outside the pager; inside `PagerCanvas`
-  the pager's shared backdrop shows through (`pagerDrawsBackdrop`). It carries a
-  `CircleIconButton` back arrow ("Back to Home",
-  H-06), an optional trailing `accessory` on the back-arrow row (the calendar's "+" button),
-  the `Typography.screenTitle` title with a short subtitle, and a scrolling content column
-  with safe-area padding. `CalendarPage` uses it with the "+" accessory; `SummaryPage` and
-  `SettingsPage` still use it with a "coming soon" card until #19/#20. The Home scene is
-  paused while any non-home page is showing (`setActive(false)`).
-- **Weekly calendar** (`CalendarPage`, `WeekTimelineView`, `DayBlockLayout`,
+- **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for the remaining
+  scaffold pages (Summary, Settings): flat `canvas` background (V-08) when used outside the
+  pager; inside `PagerCanvas` the pager's shared backdrop shows through
+  (`pagerDrawsBackdrop`). It carries a Liquid Glass `CircleIconButton` back arrow ("Back to
+  Home", H-06), an optional trailing `accessory` on the back-arrow row, the
+  `Typography.screenTitle` title with a short subtitle, and a scrolling content column with
+  safe-area padding. `SummaryPage` and `SettingsPage` still use it with a "coming soon" glass
+  card until #19/#20. The Home scene is paused while any non-home page is showing
+  (`setActive(false)`).
+- **Weekly calendar** (`CalendarPage`, `DayTimelineView`, `DayBlockLayout`,
   `SessionDetailView`, `ManualEntryView`, `CalendarFormatting`; #17, #18, T-05, T-06) —
   `WeekTimeline` builds the week containing a date with the locale's week start: seven
   `CalendarDay` columns with blocks clipped to each day (a session crossing midnight fills
-  the end of one column and the start of the next) plus `WeekSession`s once for the list and
-  detail, carrying status, tomato outcome, planned minutes, and the manual flag. Running
-  sessions stay out (`TimelineBuilder`). `CalendarPage` defaults to the current week and
-  navigates with previous/next `CircleIconButton`s, a localized title
-  ("Dec 28, 2026 – Jan 3, 2027"), a session/time summary, and a "This week" pill when
-  viewing another week. `WeekTimelineView` draws a 24-hour axis (28 pt per hour, every third
-  hour labelled) with day headers (today marked by a `tomato` dot), a neutral `surface`
-  timeline card holding neutral `panel` blocks with a category-colour leading bar and `ink`
-  text (V-05, V-09), a legend of the week's categories, and VoiceOver labels per block.
-  `DayBlockLayout` splits overlapping blocks in a day into equal lanes, keeps zero-length
-  blocks visible (minimum height 10 pt), and is deterministic. The session list below shows
-  each block once with category dot and name, short date and time range, compact duration
-  (`FocusTimeFormatter.shortDuration`), status (or "Manual entry"), and a `TomatoDot`
-  (full tomato, yellow `#E9B44C`, or hollow ring). Tapping a block or row presents
+  the end of one column and the start of the next) plus `WeekSession`s once, carrying status,
+  tomato outcome, planned minutes, and the manual flag. Running sessions stay out
+  (`TimelineBuilder`). `CalendarPage` opens on today with a pinned Liquid Glass header
+  (`.glassHeader`): the localized day title ("Dec 29, Today"), a glass mode menu (1 day /
+  2 days / Week, Previous week, Next week, Today — stored in `calendar.visibleDayCount`,
+  default 2 days), and a glass "+" button. Below it sits a week strip of seven day pills;
+  the selected day is white on a `tomato` fill, and in 2-day mode it is joined to the
+  previous day with a pinched `JoinedDaysShape` glass pill. The header scrolls content
+  underneath with a soft top edge effect; the page paints flat `canvas` only outside the
+  pager. `DayTimelineView` is a scrolling 24-hour timeline (120 pt per hour, dashed hour grid
+  in the gutter) with one column for 1 day, two for 2-day mode, or seven for week mode. Short
+  blocks reserve at least the drawn minimum height in their lane via
+  `DayBlockLayout.layout(minimumDuration:)` (lane assignment stays deterministic; overlaps
+  split into equal lanes). Blocks are category-coloured **Liquid Glass** rounded cards
+  (`tint: colour.opacity(0.85)`, interactive) with the category name in white and the
+  compact duration in dark text; week mode draws slim colour bars only (V-09 revised —
+  see DECISIONS.md). The timeline scrolls to the first session hour on appear and whenever
+  the visible dates change, else the current hour. Tapping a block presents
   `SessionDetailView` (category, full date, time range, focused and planned durations,
-  status, source, tomato). The "+" button presents `ManualEntryView`: category chips, date
-  and start-time pickers, duration field, inline validation messages after a save attempt,
-  and a full-width Save button. On save the form calls
+  status, source, tomato) in a sheet. The "+" button presents `ManualEntryView`: category
+  chips, date and start-time pickers, glass duration field, inline validation messages after
+  a save attempt, and a full-width glass Save button. On save the form calls
   `ManualEntryFactory.makeSession` (status `.completed`, `isManual = true`, full tomato),
-  inserts it into SwiftData, jumps to the entry's week, and dismisses; `@Query` in
-  `CalendarPage` and `HomeView` refreshes the calendar, statistics, streak, and pile
+  inserts it into SwiftData, moves the calendar to the entry's day, and dismisses; `@Query`
+  in `CalendarPage` and `HomeView` refreshes the calendar, statistics, streak, and pile
   immediately.
 
 ## 7. Design system
@@ -294,6 +318,15 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   `.groupFill`, `.pill`, `.ink`, `.inkSoft`, `.timer`, `.tomato`, `.button`, `.onButton`,
   `.buttonSheen`, `.buttonShade`, `.line`, gradients) locked to `DECISIONS.md`
   (V-01, V-04, V-06) by `DesignSystemTests`.
+- **Liquid Glass** (`DesignSystem/LiquidGlass.swift`, V-08, V-10): on iOS 26+ controls and
+  cards use the system Liquid Glass (`glassEffect(.regular.tint(_:).interactive(_:), in:)`)
+  and scrolling pages pin headers with `safeAreaBar` + `scrollEdgeEffectStyle(.soft, for: .top)`.
+  `liquidGlass(in:tint:interactive:)` dresses a shape, `interactive: true` is reserved for
+  tappable controls, and every helper keeps an `ultraThinMaterial`/tint fallback. The
+  primary button is a glass capsule tinted with `Palette.button`; `PillButton`,
+  `CircleIconButton`, `CategoryChip`, `SegmentedPill`, `CardPanel`, the Home category
+  selector, the Focus category badge, the manual-entry duration field, and the calendar
+  controls/blocks are all glass. `glassHeader` is used by the calendar.
 - Backgrounds: gradient Home, flat `canvas` on every other page (`ScreenBackground(style:)`,
   V-08). Inside `PagerCanvas` one shared backdrop draws both and cross-fades between them
   while pages move, so at rest the rule holds and during swipes the surface stays continuous.
@@ -301,23 +334,24 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   `.metricUnit` for summary numbers, tabular digits for changing numerals (V-07).
 - Shared components: `PrimaryCapsuleButton`, `PillButton` (tonal/outline), `CircleIconButton`,
   `CategoryChip`, `SegmentedPill`, `MetricTile`, `SectionHeader`, `CardPanel`
-  (panel/grouped), `SettingsRow`.
-- Focus screen (`FocusView`, `Focus/`): flat `canvas` background, a static category pill
+  (clear glass panel / `groupFill`-tinted grouped), `SettingsRow`. Cards keep 28 pt continuous
+  corners and no outline (V-08).
+- Focus screen (`FocusView`, `Focus/`): flat `canvas` background, a glass category pill
   (colour dot + `ink` label, V-05), the 92 pt rounded monospaced timer in `.timer`, and the
   stop control at the bottom: `HoldToStopControl` for countdowns (1.8 s hold, category-tinted
   progress bar, ramping haptics, VoiceOver action), a plain Stop pill for stopwatches (S-08),
   and a "Time's up" notice while a finished alarm is still ringing. No back button, pause
   control, or music/audio icon (S-06, S-10).
 - Home and its pickers (`HomeView`, `Home/`): gradient background, `Palette.timer` numerals,
-  selector in `ink` with a category-colour dot, procedural tomatoes in category colours or
-  yellow `#E9B44C`; the duration ruler keeps its selected numeral in `ink` (category colours
-  never carry text, V-05) with a `tomato` centre marker, and both pickers sit on flat
-  `canvas` (V-08).
-- Weekly calendar (`CalendarPage`, `Calendar/`): the timeline card sits on `Palette.surface`
-  so its blocks read as neutral `Palette.panel` cards with a category-colour leading bar and
-  `ink` text (V-09); category colours appear only as bar/dot fills, never behind text
-  (V-05). Grid lines use `Palette.line` at low opacity, hour labels `inkSoft`, today's marker
-  and validation icons `tomato`, and validation copy stays in `ink`.
+  category selector as a glass capsule in `ink` with a category-colour dot, procedural
+  tomatoes in category colours or yellow `#E9B44C`; the duration ruler keeps its selected
+  numeral in `ink` (category colours never carry text, V-05) with a `tomato` centre marker,
+  and both pickers sit on flat `canvas` (V-08) with glass controls.
+- Weekly calendar (`CalendarPage`, `DayTimelineView`, `Calendar/`): scrolling content under a
+  glass header, glass day pills with a `tomato`-tinted joined pill for the 2-day range, and
+  category-tinted Liquid Glass timeline blocks with white category names and dark
+  durations (V-09 revised). Chips, pickers, and detail rows keep `ink` text on glass;
+  validation icons stay `tomato`, validation copy stays `ink`.
 - `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)

@@ -298,7 +298,8 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                    .liquidGlass(in: Capsule(), interactive: true)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Category"))
@@ -320,6 +321,13 @@ struct HomeView: View {
         GeometryReader { geo in
             PrimaryCapsuleButton(startTitle) {
                 startSession()
+            }
+            // Report the measured button size so the scene's capsule obstacle
+            // matches it exactly and tomatoes collide with the button (H-03).
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { size in
+                gameScene.setStartButtonSize(size)
             }
             .disabled(selectedCategory == nil || session.phase != .idle)
             .opacity(isHomeContentHidden ? 0 : 1)

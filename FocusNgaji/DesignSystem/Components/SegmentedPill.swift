@@ -59,7 +59,7 @@ struct SegmentedPill<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(Palette.pill.color, in: Capsule())
+        .liquidGlass(in: Capsule())
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selection)
     }
 }

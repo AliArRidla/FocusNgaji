@@ -47,7 +47,8 @@ enum DayBlockLayout {
     static func layout(
         blocks: [DayBlock],
         dayStart: Date,
-        dayEnd: Date
+        dayEnd: Date,
+        minimumDuration: TimeInterval = 0
     ) -> [PositionedDayBlock] {
         let dayDuration = dayEnd.timeIntervalSince(dayStart)
         guard dayDuration > 0 else { return [] }
@@ -86,6 +87,10 @@ enum DayBlockLayout {
         }
 
         for block in sorted {
+            // Short blocks are drawn at a minimum height, so they also occupy
+            // their lane for at least that long.
+            let occupiedEnd = max(block.end, block.start.addingTimeInterval(minimumDuration))
+
             if let end = clusterEnd, block.start >= end {
                 flushCluster()
             }
@@ -93,14 +98,14 @@ enum DayBlockLayout {
             let laneIndex: Int
             if let available = laneEnds.firstIndex(where: { $0 <= block.start }) {
                 laneIndex = available
-                laneEnds[available] = block.end
+                laneEnds[available] = occupiedEnd
             } else {
                 laneIndex = laneEnds.count
-                laneEnds.append(block.end)
+                laneEnds.append(occupiedEnd)
             }
 
             cluster.append((block: block, laneIndex: laneIndex))
-            clusterEnd = max(clusterEnd ?? block.end, block.end)
+            clusterEnd = max(clusterEnd ?? occupiedEnd, occupiedEnd)
         }
         flushCluster()
 

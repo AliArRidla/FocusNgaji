@@ -2,10 +2,10 @@
 //  PillButton.swift
 //  FocusNgaji
 //
-//  Secondary capsule button. `tonal` sits on `Palette.pill` (e.g. "Show
-//  All"), `outline` sits on `Palette.surface` with a hairline ring (e.g. a
-//  "2D ⌄" range picker). The primary filled button lives in
-//  `PrimaryCapsuleButton`.
+//  Secondary capsule button on Liquid Glass. `tonal` is tinted with
+//  `Palette.pill` (e.g. "Show All"), `outline` is clear glass with a
+//  hairline ring (e.g. a "2D ⌄" range picker). The primary tinted button
+//  lives in `PrimaryCapsuleButton`.
 //
 
 import SwiftUI
@@ -79,7 +79,7 @@ struct PillButtonStyle: ButtonStyle {
             .padding(.horizontal, 22)
             .padding(.vertical, 13)
             .frame(minHeight: 48)
-            .background(fill, in: Capsule())
+            .liquidGlass(in: Capsule(), tint: tint, interactive: true)
             .overlay {
                 if variant == .outline {
                     Capsule()
@@ -92,12 +92,12 @@ struct PillButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 
-    private var fill: Color {
+    private var tint: Color? {
         switch variant {
         case .tonal:
             Palette.pill.color
         case .outline:
-            Palette.surface.color
+            nil
         }
     }
 }
