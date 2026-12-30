@@ -2,8 +2,8 @@
 //  PagerPageScaffold.swift
 //  FocusNgaji
 //
-//  Shared layout for the non-home pages of the paged canvas (calendar,
-//  summary, settings): flat `canvas` background (V-08), the back arrow that
+//  Shared layout for the scaffold pages of the paged canvas (summary,
+//  settings): flat `canvas` background (V-08), the back arrow that
 //  returns to Home (H-06), a large rounded title with a short subtitle, and a
 //  scrolling content column. Safe-area padding comes from
 //  `pagerSafeAreaInsets` because the canvas itself ignores the safe area.
@@ -30,8 +30,7 @@ struct PagerPageScaffold<Content: View, Accessory: View>: View {
     ///   - title: Large rounded page title.
     ///   - subtitle: Short supporting line under the title.
     ///   - onBack: Returns to Home (back arrow, H-06).
-    ///   - accessory: Optional trailing control on the back-arrow row, e.g.
-    ///     the calendar's "+" button.
+    ///   - accessory: Optional trailing control on the back-arrow row.
     ///   - content: Page content below the title block.
     init(
         title: String,

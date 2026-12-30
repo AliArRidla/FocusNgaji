@@ -235,9 +235,11 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   tile and resting translations, edge clamping, the flip threshold
   `min(max(20% of the axis, 60 pt), 220 pt)`, the axis lock, and `backdropBlend`. Directions
   follow H-05 literally with the content following the finger: Home is at the centre;
-  swiping **right** reveals the weekly calendar (whose tile sits to the left of Home),
+  swiping **right** reveals settings (whose tile sits to the left of Home),
   swiping **up** reveals the summary (tile below Home), and swiping **left** reveals
-  settings (tile to the right of Home). Dragging down on Home does nothing (no page below).
+  the weekly calendar (tile to the right of Home). Calendar and Settings swapped sides
+  on Dec 30, 2026 at the owner's request (settings left, calendar right). Dragging down
+  on Home does nothing (no page below).
   Non-home pages only move back along their own axis and return Home with a swipe in the
   opposite direction (H-06). **Drags are locked to one axis**: after an 8 pt dead zone,
   `PagerLayout.dragAxis(for:)` latches whichever axis moved more and
@@ -288,7 +290,8 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   the end of one column and the start of the next) plus `WeekSession`s once, carrying status,
   tomato outcome, planned minutes, and the manual flag. Running sessions stay out
   (`TimelineBuilder`). `CalendarPage` opens on today with a pinned Liquid Glass header
-  (`.glassHeader`): the localized day title ("Dec 29, Today"), a glass mode menu (1 day /
+  (`.glassHeader`): a glass back arrow (`CircleIconButton`, "Back to Home", H-06), the
+  localized day title ("Dec 29, Today"), a glass mode menu (1 day /
   2 days / Week, Previous week, Next week, Today — stored in `calendar.visibleDayCount`,
   default 2 days), and a glass "+" button. Below it sits a week strip of seven day pills;
   the selected day is white on a `tomato` fill, and in 2-day mode it is joined to the
