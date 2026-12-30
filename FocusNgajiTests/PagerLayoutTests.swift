@@ -457,14 +457,15 @@ struct PagerCanvasControllerTests {
         controller.endDrag(translation: CGSize(width: 30, height: 200))
         #expect(controller.page == .calendar)
 
-        // A fresh horizontal drag moves it towards Home on one line only.
+        // A fresh horizontal drag moves it towards Home on one line only, and
+        // past the flip threshold it returns Home.
         controller.beginDrag()
         controller.updateDrag(translation: CGSize(width: -100, height: 60))
         #expect(controller.dragAxis == .horizontal)
         #expect(controller.translation == CGSize(width: 293, height: 0))
         controller.endDrag(translation: CGSize(width: -100, height: 60))
-        #expect(controller.page == .calendar)
-        #expect(controller.translation == CGSize(width: 393, height: 0))
+        #expect(controller.page == .home)
+        #expect(controller.translation == .zero)
     }
 
     @Test func horizontalDragOnSummaryNeverSlidesThePage() {
