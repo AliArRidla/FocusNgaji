@@ -148,6 +148,91 @@ struct PagerLayoutTests {
         #expect(PagerLayout.targetPage(for: CGSize(width: 0, height: 400), from: .home, screenSize: screen) == .home)
     }
 
+    // MARK: - Axis lock
+
+    @Test func dragAxisStaysOpenInsideTheDeadZoneAndThenPicksTheDominantAxis() {
+        // Below the 8 pt dead zone nothing is latched yet.
+        #expect(PagerLayout.dragAxis(for: .zero) == nil)
+        #expect(PagerLayout.dragAxis(for: CGSize(width: 3, height: -2)) == nil)
+        #expect(PagerLayout.dragAxis(for: CGSize(width: 7.9, height: 0)) == nil)
+
+        // Once past the dead zone the axis with more travel wins.
+        #expect(PagerLayout.dragAxis(for: CGSize(width: 8, height: 1)) == .horizontal)
+        #expect(PagerLayout.dragAxis(for: CGSize(width: -8, height: 1)) == .horizontal)
+        #expect(PagerLayout.dragAxis(for: CGSize(width: 1, height: -8)) == .vertical)
+        #expect(PagerLayout.dragAxis(for: CGSize(width: -1, height: 8)) == .vertical)
+        // A perfectly even diagonal falls back to horizontal; the latched
+        // axis still keeps the drag on one line.
+        #expect(PagerLayout.dragAxis(for: CGSize(width: 20, height: 20)) == .horizontal)
+    }
+
+    @Test func lockedTranslationKeepsOnlyTheLatchedAxis() {
+        let diagonal = CGSize(width: 120, height: -60)
+
+        // On Home both axes start at zero: the off-axis component is dropped.
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: .zero,
+                drag: diagonal,
+                axis: .horizontal,
+                page: .home,
+                screenSize: screen
+            ) == CGSize(width: 120, height: 0)
+        )
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: .zero,
+                drag: diagonal,
+                axis: .vertical,
+                page: .home,
+                screenSize: screen
+            ) == CGSize(width: 0, height: -60)
+        )
+
+        // Calendar rests at +W: a horizontal drag moves it towards Home, a
+        // vertical drag leaves it exactly at rest.
+        let calendarRest = PagerLayout.restingTranslation(for: .calendar, screenSize: screen)
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: calendarRest,
+                drag: CGSize(width: -100, height: 80),
+                axis: .horizontal,
+                page: .calendar,
+                screenSize: screen
+            ) == CGSize(width: 293, height: 0)
+        )
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: calendarRest,
+                drag: CGSize(width: -100, height: 80),
+                axis: .vertical,
+                page: .calendar,
+                screenSize: screen
+            ) == calendarRest
+        )
+
+        // Summary rests at -H: only vertical movement moves it.
+        let summaryRest = PagerLayout.restingTranslation(for: .summary, screenSize: screen)
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: summaryRest,
+                drag: CGSize(width: 120, height: 200),
+                axis: .horizontal,
+                page: .summary,
+                screenSize: screen
+            ) == summaryRest
+        )
+        #expect(
+            PagerLayout.lockedTranslation(
+                from: summaryRest,
+                drag: CGSize(width: 120, height: 200),
+                axis: .vertical,
+                page: .summary,
+                screenSize: screen
+            ) == CGSize(width: 0, height: -652)
+        )
+    }
+
     // MARK: - Return targets
 
     @Test func calendarReturnsHomeOnlyWithAnOppositeSwipePastTheThreshold() {
@@ -307,14 +392,90 @@ struct PagerCanvasControllerTests {
 
     @Test func dragIsClampedAtTheCanvasEdges() {
         let controller = makeController()
+
+        // Horizontal drag past the right edge stops at +W; the vertical
+        // component is dropped because the drag is latched horizontally.
         controller.beginDrag()
         controller.updateDrag(translation: CGSize(width: 2000, height: 500))
         #expect(controller.translation == CGSize(width: 393, height: 0))
-        controller.updateDrag(translation: CGSize(width: -2000, height: -5000))
-        #expect(controller.translation == CGSize(width: -393, height: -852))
+        controller.cancelDrag()
+
+        // A fresh vertical drag past the top edge stops at -H.
+        controller.beginDrag()
+        controller.updateDrag(translation: CGSize(width: 10, height: -5000))
+        #expect(controller.translation == CGSize(width: 0, height: -852))
         controller.cancelDrag()
         #expect(controller.page == .home)
         #expect(controller.translation == .zero)
+    }
+
+    @Test func diagonalDragFromHomeLocksToItsFirstAxisAndStaysLocked() {
+        // Horizontal-dominant start: the canvas only moves sideways even
+        // when the finger later travels far downwards.
+        let horizontal = makeController()
+        horizontal.beginDrag()
+        horizontal.updateDrag(translation: CGSize(width: 100, height: 60))
+        #expect(horizontal.dragAxis == .horizontal)
+        #expect(horizontal.translation == CGSize(width: 100, height: 0))
+        horizontal.updateDrag(translation: CGSize(width: 140, height: 300))
+        #expect(horizontal.translation == CGSize(width: 140, height: 0))
+        horizontal.endDrag(translation: CGSize(width: 140, height: 300))
+        #expect(horizontal.page == .calendar)
+        #expect(horizontal.dragAxis == nil)
+
+        // Vertical-dominant start: the canvas only moves up/down even when
+        // the finger later travels far sideways.
+        let vertical = makeController()
+        vertical.beginDrag()
+        vertical.updateDrag(translation: CGSize(width: 40, height: -120))
+        #expect(vertical.dragAxis == .vertical)
+        #expect(vertical.translation == CGSize(width: 0, height: -120))
+        vertical.updateDrag(translation: CGSize(width: 300, height: -200))
+        #expect(vertical.translation == CGSize(width: 0, height: -200))
+        vertical.endDrag(translation: CGSize(width: 300, height: -200))
+        #expect(vertical.page == .summary)
+    }
+
+    @Test func tinyMovementInsideTheDeadZoneDoesNotNudgeTheCanvas() {
+        let controller = makeController()
+        controller.beginDrag()
+        controller.updateDrag(translation: CGSize(width: 4, height: -3))
+        #expect(controller.dragAxis == nil)
+        #expect(controller.translation == .zero)
+        controller.endDrag(translation: CGSize(width: 4, height: -3))
+        #expect(controller.page == .home)
+    }
+
+    @Test func verticalDragOnCalendarScrollsInsteadOfSlidingThePage() {
+        let controller = makeController()
+        controller.show(.calendar)
+        controller.beginDrag()
+        // Mostly vertical (scroll): the page stays exactly at rest.
+        controller.updateDrag(translation: CGSize(width: 30, height: 200))
+        #expect(controller.dragAxis == .vertical)
+        #expect(controller.translation == CGSize(width: 393, height: 0))
+        controller.endDrag(translation: CGSize(width: 30, height: 200))
+        #expect(controller.page == .calendar)
+
+        // A fresh horizontal drag moves it towards Home on one line only.
+        controller.beginDrag()
+        controller.updateDrag(translation: CGSize(width: -100, height: 60))
+        #expect(controller.dragAxis == .horizontal)
+        #expect(controller.translation == CGSize(width: 293, height: 0))
+        controller.endDrag(translation: CGSize(width: -100, height: 60))
+        #expect(controller.page == .calendar)
+        #expect(controller.translation == CGSize(width: 393, height: 0))
+    }
+
+    @Test func horizontalDragOnSummaryNeverSlidesThePage() {
+        let controller = makeController()
+        controller.show(.summary)
+        controller.beginDrag()
+        controller.updateDrag(translation: CGSize(width: 120, height: 10))
+        #expect(controller.dragAxis == .horizontal)
+        #expect(controller.translation == CGSize(width: 0, height: -852))
+        controller.endDrag(translation: CGSize(width: 120, height: 10))
+        #expect(controller.page == .summary)
     }
 
     @Test func cancelDragSpringsBackToTheCurrentPage() {

@@ -3,8 +3,14 @@
 //  FocusNgaji
 //
 //  Calendar page (H-05, #17): day title with view-mode menu and "+", a week
-//  strip, and a scrolling day timeline showing 1-3 days ending on the
-//  selected day. Content scrolls underneath the frosted header.
+//  strip, and a scrolling day timeline showing 1 day, 2 days, or the whole
+//  week (with the selected day as the last column in 1/2-day mode). Content
+//  scrolls underneath a Liquid Glass header that stays pinned at the top.
+//
+//  The page paints the flat `canvas` itself only when it is used outside the
+//  pager (`pagerDrawsBackdrop` is false, e.g. previews); inside `PagerCanvas`
+//  the pager's shared backdrop shows through, so the page has no opaque
+//  background of its own (V-08).
 //
 
 import SwiftData
@@ -15,6 +21,7 @@ struct CalendarPage: View {
 
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
+    @Environment(\.pagerDrawsBackdrop) private var pagerDrawsBackdrop
 
     @Query(sort: \FocusCategory.sortOrder) private var categories: [FocusCategory]
     @Query(sort: \FocusSession.startDate, order: .reverse) private var sessions: [FocusSession]
@@ -26,7 +33,9 @@ struct CalendarPage: View {
 
     var body: some View {
         ZStack {
-//            ScreenBackground(style: .canvas)
+            if !pagerDrawsBackdrop {
+                ScreenBackground(style: .canvas)
+            }
 
             DayTimelineView(
                 dates: visibleDates,

@@ -13,6 +13,13 @@
 //  Every non-home page returns to Home with a swipe in the opposite direction
 //  (H-06); there are no pages further out.
 //
+//  Dragging is locked to one axis: as soon as a drag travels as far as
+//  `axisLockDistance`, whichever axis moved more wins and the canvas follows
+//  only that axis for the rest of the gesture (see `dragAxis(for:)` and
+//  `lockedTranslation(from:drag:axis:page:screenSize:)`). The canvas is never
+//  a free 2D plane, so a diagonal swipe cannot skew the pages and a vertical
+//  scroll on Calendar or Summary never nudges them sideways.
+//
 //  No SwiftUI or SpriteKit imports: the canvas view, the tests, and future
 //  pages share the same rules.
 //
@@ -33,6 +40,12 @@ enum PagerPage: Int, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
 }
 
+/// Axis a pager drag is locked to once the finger has travelled far enough.
+enum PagerDragAxis: Equatable, Sendable {
+    case horizontal
+    case vertical
+}
+
 enum PagerLayout {
     /// How far a swipe must travel to flip pages, as a fraction of the
     /// screen dimension along the swipe axis.
@@ -43,6 +56,10 @@ enum PagerLayout {
 
     /// Upper bound of the flip threshold in points (tall screens).
     static let maximumThreshold: CGFloat = 220
+
+    /// Distance a drag must travel before it latches onto one axis (points).
+    /// Below this the canvas stays put, so a resting finger never nudges it.
+    static let axisLockDistance: CGFloat = 8
 
     /// Where the canvas rests while showing `page`: the inverse of the
     /// page's tile offset, so that tile lands at the screen origin.
@@ -97,6 +114,46 @@ enum PagerLayout {
     /// Minimum drag distance in points for an axis of `dimension` points.
     static func threshold(forDimension dimension: CGFloat) -> CGFloat {
         clamp(dimension * distanceRatio, min: minimumThreshold, max: maximumThreshold)
+    }
+
+    // MARK: - Axis lock
+
+    /// Latches a drag to one axis once it has travelled `threshold` points,
+    /// choosing whichever axis moved more. Returns `nil` inside the dead zone.
+    /// Every page follows a single axis, so the canvas never slides diagonally
+    /// like a free 2D canvas and a mostly vertical scroll on Calendar or
+    /// Summary never nudges those pages sideways.
+    static func dragAxis(
+        for translation: CGSize,
+        threshold: CGFloat = axisLockDistance
+    ) -> PagerDragAxis? {
+        let horizontal = abs(translation.width)
+        let vertical = abs(translation.height)
+        guard max(horizontal, vertical) >= threshold else { return nil }
+        return horizontal >= vertical ? .horizontal : .vertical
+    }
+
+    /// Translation of the canvas for an in-progress drag locked to `axis`:
+    /// `start` is the page's translation when the drag began, `translation`
+    /// is the finger's travel since then, and only the latched axis moves.
+    /// The other axis keeps its value from `start`, so a drag can never skew
+    /// the canvas (and a drag on the wrong axis leaves a non-home page at
+    /// rest).
+    static func lockedTranslation(
+        from start: CGSize,
+        drag translation: CGSize,
+        axis: PagerDragAxis,
+        page: PagerPage,
+        screenSize: CGSize
+    ) -> CGSize {
+        let raw: CGSize
+        switch axis {
+        case .horizontal:
+            raw = CGSize(width: start.width + translation.width, height: start.height)
+        case .vertical:
+            raw = CGSize(width: start.width, height: start.height + translation.height)
+        }
+        return clampedTranslation(raw, from: page, screenSize: screenSize)
     }
 
     /// How far the canvas is from Home, from `0` (Home at rest: gradient

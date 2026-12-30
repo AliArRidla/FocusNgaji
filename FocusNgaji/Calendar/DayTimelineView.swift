@@ -34,23 +34,38 @@ struct DayTimelineView: View {
         let sessions: [UUID: WeekSession]
     }
 
+    /// One column per visible date. Neighbouring dates usually share a week
+    /// (always, in week mode), so each distinct week is built once by
+    /// `WeekTimeline.week` and reused instead of recomputed per column.
     private var columns: [Column] {
-        dates.map { date in
+        var builtWeeks: [Date: (days: [CalendarDay], sessions: [UUID: WeekSession])] = [:]
+        return dates.map { date in
             let start = calendar.startOfDay(for: date)
             let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
-            let week = WeekTimeline.week(
-                startingAt: WeekTimeline.weekStart(containing: date, calendar: calendar),
-                in: sessions,
-                calendar: calendar
-            )
+            let weekStart = WeekTimeline.weekStart(containing: date, calendar: calendar)
+            let built: (days: [CalendarDay], sessions: [UUID: WeekSession])
+            if let cached = builtWeeks[weekStart] {
+                built = cached
+            } else {
+                let week = WeekTimeline.week(
+                    startingAt: weekStart,
+                    in: sessions,
+                    calendar: calendar
+                )
+                built = (
+                    days: week.days,
+                    sessions: Dictionary(
+                        week.sessions.map { ($0.block.sessionID, $0) },
+                        uniquingKeysWith: { first, _ in first }
+                    )
+                )
+                builtWeeks[weekStart] = built
+            }
             return Column(
                 start: start,
                 end: end,
-                day: week.days.first { calendar.isDate($0.date, inSameDayAs: date) },
-                sessions: Dictionary(
-                    week.sessions.map { ($0.block.sessionID, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
+                day: built.days.first { calendar.isDate($0.date, inSameDayAs: date) },
+                sessions: built.sessions
             )
         }
     }
@@ -77,13 +92,13 @@ struct DayTimelineView: View {
                 .frame(height: hourHeight * 24)
                 .padding(.vertical, 12)
             }
-            .onAppear { scroll(proxy) }
-            .onChange(of: dates) { _, _ in scroll(proxy) }
+            .onAppear { scroll(proxy, columns: columns) }
+            .onChange(of: dates) { _, _ in scroll(proxy, columns: columns) }
         }
     }
 
     /// Opens at the first session of the visible days, else the current hour.
-    private func scroll(_ proxy: ScrollViewProxy) {
+    private func scroll(_ proxy: ScrollViewProxy, columns: [Column]) {
         let hours = columns.flatMap { column in
             (column.day?.blocks ?? []).map { calendar.component(.hour, from: $0.start) }
         }
