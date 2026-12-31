@@ -2,10 +2,11 @@
 //  PagerPageScaffold.swift
 //  FocusNgaji
 //
-//  Shared layout for the scaffold pages of the paged canvas (summary,
-//  settings): flat `canvas` background (V-08), the back arrow that
-//  returns to Home (H-06), a large rounded title with a short subtitle, and a
-//  scrolling content column. Safe-area padding comes from
+//  Shared layout for scaffold-based pages of the paged canvas (currently
+//  Settings, plus preview stand-ins): flat `canvas` background (V-08), the
+//  back arrow that returns to Home (H-06), a large rounded title with a short
+//  subtitle, and a scrolling content column. Summary and Calendar have their
+//  own pinned glass headers and scroll directly. Safe-area padding comes from
 //  `pagerSafeAreaInsets` because the canvas itself ignores the safe area.
 //
 //  Inside `PagerCanvas` the pager draws one shared backdrop that cross-fades

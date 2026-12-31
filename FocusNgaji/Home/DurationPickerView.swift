@@ -8,7 +8,8 @@
 //
 //  - 0 means stopwatch; 5...180 in 5-minute steps.
 //  - The ruler snaps to a stop, gives one selection haptic per minute passed,
-//    and previews a tomato sized by `TomatoSize` in the category tint.
+//    and previews the good tomato sized by `TomatoSize` (the same artwork for
+//    every category, T-01).
 //  - At 0 the preview is replaced by a short stopwatch explanation.
 //  - Done confirms; Home stores the value on the selected category.
 //
@@ -31,8 +32,6 @@ private enum RulerMetrics {
 struct DurationPickerView: View {
     @Binding var minutes: Int
     @Binding var isPresented: Bool
-    /// Category colour used for the tomato preview.
-    let tint: Color
 
     @State private var selection: Int?
     @State private var haptic = UISelectionFeedbackGenerator()
@@ -105,9 +104,9 @@ struct DurationPickerView: View {
 
     private var previewArea: some View {
         ZStack {
-            TomatoPreview(
-                diameter: TomatoSize.previewDiameter(forMinutes: current),
-                tint: tint
+            TomatoGlyph(
+                outcome: .good,
+                diameter: TomatoSize.previewDiameter(forMinutes: current)
             )
             .opacity(current == 0 ? 0 : 1)
             .accessibilityHidden(current == 0)
@@ -117,7 +116,7 @@ struct DurationPickerView: View {
                     .font(.system(size: 32, weight: .bold, design: .rounded))
                     .foregroundStyle(Palette.ink.color)
 
-                Text("Counts up from 0 until you stop it. Earns a yellow tomato after 5 minutes.")
+                Text("Counts up from 0 until you stop it. Earns a bad tomato from 5 minutes.")
                     .font(Typography.body)
                     .foregroundStyle(Palette.inkSoft.color)
                     .multilineTextAlignment(.center)
@@ -280,46 +279,6 @@ private struct RulerStop: View {
     }
 }
 
-// MARK: - Tomato preview (procedural, category tinted)
-
-private struct TomatoPreview: View {
-    let diameter: CGFloat
-    let tint: Color
-
-    private let leafColor = Color(hex: "#4E7D45") ?? .green
-    private let stemColor = Color(hex: "#3F6B36") ?? .green
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(tint)
-                .overlay {
-                    Circle()
-                        .strokeBorder(tint.opacity(0.75), lineWidth: max(1, diameter * 0.05))
-                }
-
-            Ellipse()
-                .fill(Color.white.opacity(0.28))
-                .frame(width: diameter * 0.32, height: diameter * 0.16)
-                .rotationEffect(.degrees(-32))
-                .offset(x: -diameter * 0.2, y: -diameter * 0.2)
-
-            Capsule()
-                .fill(stemColor)
-                .frame(width: max(2, diameter * 0.07), height: diameter * 0.22)
-                .offset(x: diameter * 0.01, y: -diameter * 0.56)
-
-            Ellipse()
-                .fill(leafColor)
-                .frame(width: diameter * 0.4, height: diameter * 0.15)
-                .rotationEffect(.degrees(-12))
-                .offset(x: diameter * 0.07, y: -diameter * 0.48)
-        }
-        .frame(width: diameter, height: diameter)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Rounded triangle marker
 
 private struct Triangle: Shape {
@@ -351,8 +310,7 @@ private struct RoundedTriangle: View {
 #Preview("Duration picker — light") {
     DurationPickerView(
         minutes: .constant(25),
-        isPresented: .constant(true),
-        tint: Palette.Category.tilawah.color
+        isPresented: .constant(true)
     )
     .preferredColorScheme(.light)
 }
@@ -360,8 +318,7 @@ private struct RoundedTriangle: View {
 #Preview("Duration picker — dark") {
     DurationPickerView(
         minutes: .constant(25),
-        isPresented: .constant(true),
-        tint: Palette.Category.hafalan.color
+        isPresented: .constant(true)
     )
     .preferredColorScheme(.dark)
 }
@@ -369,8 +326,7 @@ private struct RoundedTriangle: View {
 #Preview("Duration picker — stopwatch") {
     DurationPickerView(
         minutes: .constant(0),
-        isPresented: .constant(true),
-        tint: Palette.Category.murajaah.color
+        isPresented: .constant(true)
     )
     .preferredColorScheme(.light)
 }

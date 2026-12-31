@@ -2,10 +2,11 @@
 //  TomatoDot.swift
 //  FocusNgaji
 //
-//  Small status dot for the tomato a session earned, shared by the session
-//  list and the detail sheet (DECISIONS.md T-01, T-02, T-07): tomato orange
-//  for a full tomato, yellow for a partial one, and a quiet hollow ring when
-//  nothing was awarded.
+//  Small indicator for the tomato a session earned, shared by the session
+//  detail sheet and the calendar (DECISIONS.md T-01, T-02, T-07): the good
+//  tomato artwork for a completed session, the bad tomato artwork for a
+//  stopped or interrupted one, and a quiet hollow ring when nothing was
+//  awarded. The category never changes the tomato.
 //
 
 import SwiftUI
@@ -16,18 +17,15 @@ struct TomatoDot: View {
     var body: some View {
         Group {
             switch outcome {
-            case .full:
-                Circle()
-                    .fill(Palette.tomato.color)
-            case .partial:
-                Circle()
-                    .fill(Color(hex: TomatoPileProvider.yellowColorHex) ?? Palette.tomato.color)
+            case .good, .bad:
+                TomatoGlyph(outcome: outcome, diameter: 18)
             case .none:
                 Circle()
                     .strokeBorder(Palette.line.color, lineWidth: 1.5)
+                    .frame(width: 9, height: 9)
             }
         }
-        .frame(width: 8, height: 8)
+        .frame(width: 18, height: 18)
         .accessibilityHidden(true)
     }
 }
@@ -37,8 +35,8 @@ struct TomatoDot: View {
     ZStack {
         ScreenBackground(style: .canvas)
         HStack(spacing: 16) {
-            TomatoDot(outcome: .full)
-            TomatoDot(outcome: .partial)
+            TomatoDot(outcome: .good)
+            TomatoDot(outcome: .bad)
             TomatoDot(outcome: .none)
         }
         .padding(24)

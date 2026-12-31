@@ -21,7 +21,7 @@ struct SessionDetailView: View {
     private var block: TimelineBlock { session.block }
 
     private var categoryColor: Color {
-        let hex = category?.colorHex ?? TomatoPileProvider.fallbackColorHex
+        let hex = category?.colorHex ?? Palette.Category.tilawah.hexString
         return Color(hex: hex) ?? Palette.tomato.color
     }
 

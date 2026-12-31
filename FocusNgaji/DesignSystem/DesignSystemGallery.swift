@@ -104,9 +104,7 @@ struct DesignSystemGallery: View {
                     CardPanel {
                         HStack(alignment: .top, spacing: 16) {
                             MetricTile("Total tomatoes", value: "23") {
-                                Image(systemName: "circle.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Palette.tomato.color)
+                                TomatoGlyph(outcome: .good, diameter: 18)
                             }
                             Rectangle()
                                 .fill(Palette.line.color)

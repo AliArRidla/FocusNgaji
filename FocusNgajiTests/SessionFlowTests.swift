@@ -249,7 +249,7 @@ struct ManualEntryFactoryTests {
             ManualEntryFactory.makeSession(categoryID: UUID(), start: start, durationMinutes: 10)
         )
 
-        #expect(TomatoRules.outcome(for: session) == .full)
+        #expect(TomatoRules.outcome(for: session) == .good)
         let calendar = makeRuleCalendar()
         #expect(StreakCalculator.hasCompletedSession(on: start, sessions: [session], calendar: calendar))
     }

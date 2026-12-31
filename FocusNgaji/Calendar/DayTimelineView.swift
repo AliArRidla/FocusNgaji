@@ -184,7 +184,7 @@ private struct SessionBlock: View {
     let columnCount: Int
 
     private var color: Color {
-        Color(hex: category?.colorHex ?? TomatoPileProvider.fallbackColorHex) ?? Palette.tomato.color
+        Color(hex: category?.colorHex ?? Palette.Category.tilawah.hexString) ?? Palette.tomato.color
     }
 
     private var name: some View {

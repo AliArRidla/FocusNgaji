@@ -17,7 +17,7 @@ enum StreakCalculator {
     /// Whether the day containing `date` holds at least one completed session.
     ///
     /// Manual entries are stored as completed, so they keep a streak alive
-    /// (T-06). Stopped and interrupted sessions do not, even with a yellow
+    /// (T-06). Stopped and interrupted sessions do not, even with a bad
     /// tomato — the streak counts *days you showed up and finished*.
     static func hasCompletedSession(
         on date: Date,

@@ -61,8 +61,8 @@ struct StatsCalculatorTests {
 
         #expect(summary.sessionCount == 2) // the running session is excluded
         #expect(summary.focusedSeconds == 30 * 60)
-        #expect(summary.fullTomatoes == 1)
-        #expect(summary.yellowTomatoes == 1)
+        #expect(summary.goodTomatoes == 1)
+        #expect(summary.badTomatoes == 1)
         #expect(summary.totalTomatoes == 2)
         #expect(summary.secondsByCategory[catA] == 25 * 60)
         #expect(summary.secondsByCategory[catB] == 5 * 60)
@@ -112,7 +112,7 @@ struct StatsCalculatorTests {
 
         #expect(summary.sessionCount == 1)
         #expect(summary.focusedSeconds == 40 * 60)
-        #expect(summary.fullTomatoes == 1)
+        #expect(summary.goodTomatoes == 1)
     }
 
     @Test func weekSummaryCountsEveryDayOfTheWeek() {

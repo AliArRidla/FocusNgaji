@@ -2,9 +2,10 @@
 //  HomePileTests.swift
 //  FocusNgajiTests
 //
-//  Covers `TomatoPileProvider` (#14, #15): which finished sessions appear in
-//  the Home pile for today / week / month, their colour (category or yellow),
-//  and their size (TomatoSize from planned minutes). The SpriteKit scene,
+//  Covers `TomatoPileProvider` (#14, #15, T-01, T-02): which finished sessions
+//  appear in the Home pile for today / week / month, their kind (good for
+//  completed, bad for stopped/interrupted from five minutes up — never split
+//  by category), and their size (TomatoSize from planned minutes). The SpriteKit scene,
 //  haptics, and pickers are visual/hardware behaviour checked in previews and
 //  on the simulator/device.
 //
@@ -33,13 +34,6 @@ struct TomatoPileProviderTests {
         )!
     }
 
-    private func categories() -> [FocusCategory] {
-        [
-            FocusCategory(id: tilawah, name: "Tilawah", colorHex: "#EE7D2B", sortOrder: 0),
-            FocusCategory(id: hafalan, name: "Hafalan", colorHex: "#7C9A6E", sortOrder: 1),
-        ]
-    }
-
     private func session(
         categoryID: UUID? = nil,
         at timestamp: Date,
@@ -64,9 +58,9 @@ struct TomatoPileProviderTests {
         )
     }
 
-    // MARK: - Colour and size
+    // MARK: - Kind and size
 
-    @Test func completedSessionIsAFullTomatoInCategoryColourAndPlannedSize() throws {
+    @Test func completedSessionIsAGoodTomatoWithPlannedSize() throws {
         let timestamp = date(hour: 9)
         let item = session(
             categoryID: hafalan,
@@ -77,7 +71,6 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [item],
-            categories: categories(),
             range: .today,
             now: date(),
             calendar: calendar
@@ -87,12 +80,12 @@ struct TomatoPileProviderTests {
         let tomato = try #require(pile.first)
         #expect(tomato.id == item.sessionID)
         #expect(tomato.categoryID == hafalan)
-        #expect(tomato.colorHex == "#7C9A6E")
+        #expect(tomato.outcome == .good)
+        #expect(!tomato.isBad)
         #expect(tomato.radius == TomatoSize.radius(forMinutes: 90))
-        #expect(!tomato.isYellow)
     }
 
-    @Test func stoppedOrInterruptedSessionsAreYellowFromFiveMinutesUp() {
+    @Test func stoppedOrInterruptedSessionsAreBadFromFiveMinutesUp() {
         let stoppedLongEnough = session(
             at: date(hour: 8),
             elapsedSeconds: 5 * 60,
@@ -121,19 +114,18 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [stoppedLongEnough, stoppedTooShort, interrupted, running],
-            categories: categories(),
             range: .today,
             now: date(),
             calendar: calendar
         )
 
         #expect(pile.map(\.id) == [stoppedLongEnough.sessionID, interrupted.sessionID])
-        #expect(pile.allSatisfy { $0.isYellow })
-        #expect(pile.allSatisfy { $0.colorHex == TomatoPileProvider.yellowColorHex })
+        #expect(pile.allSatisfy { $0.outcome == .bad })
+        #expect(pile.allSatisfy { $0.isBad })
         #expect(pile[0].radius == TomatoSize.radius(forMinutes: 25))
     }
 
-    @Test func manualEntryCountsAsAFullTomato() throws {
+    @Test func manualEntryCountsAsAGoodTomato() throws {
         let entry = session(
             categoryID: hafalan,
             at: date(hour: 9),
@@ -144,19 +136,18 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [entry],
-            categories: categories(),
             range: .today,
             now: date(),
             calendar: calendar
         )
 
         let tomato = try #require(pile.first)
-        #expect(!tomato.isYellow)
-        #expect(tomato.colorHex == "#7C9A6E")
+        #expect(tomato.outcome == .good)
+        #expect(!tomato.isBad)
         #expect(tomato.radius == TomatoSize.radius(forMinutes: 40))
     }
 
-    @Test func stopwatchStoppedAfterFiveMinutesIsYellowAtBaseSize() throws {
+    @Test func stopwatchStoppedAfterFiveMinutesIsBadAtBaseSize() throws {
         let stoppedWatch = session(
             categoryID: hafalan,
             at: date(hour: 9),
@@ -170,34 +161,37 @@ struct TomatoPileProviderTests {
         let tomato = try #require(
             TomatoPileProvider.tomatoes(
                 in: [stoppedWatch],
-                categories: categories(),
                 range: .today,
                 now: date(),
                 calendar: calendar
             ).first
         )
 
-        #expect(tomato.isYellow)
-        #expect(tomato.colorHex == TomatoPileProvider.yellowColorHex)
+        #expect(tomato.outcome == .bad)
         #expect(tomato.radius == TomatoSize.baseRadius)
     }
 
-    @Test func missingCategoryFallsBackToTomatoOrange() throws {
-        let unknownCategory = UUID()
-        let item = session(categoryID: unknownCategory, at: date(hour: 9))
-
-        let tomato = try #require(
-            TomatoPileProvider.tomatoes(
-                in: [item],
-                categories: categories(),
-                range: .today,
-                now: date(),
-                calendar: calendar
-            ).first
+    @Test func tomatoKindIgnoresCategoryForCompletedAndStoppedSessions() throws {
+        // The owner's rule: completed is good and stopped is bad for every
+        // category — the category is kept only as context (T-01, T-02).
+        let completedTafsir = session(categoryID: hafalan, at: date(hour: 9))
+        let stoppedTilawah = session(
+            categoryID: tilawah,
+            at: date(hour: 10),
+            elapsedSeconds: 6 * 60,
+            status: .stopped,
+            stopReason: .userStopped
         )
 
-        #expect(tomato.categoryID == unknownCategory)
-        #expect(tomato.colorHex == TomatoPileProvider.fallbackColorHex)
+        let pile = TomatoPileProvider.tomatoes(
+            in: [completedTafsir, stoppedTilawah],
+            range: .today,
+            now: date(),
+            calendar: calendar
+        )
+
+        #expect(pile.map(\.outcome) == [.good, .bad])
+        #expect(pile.map(\.categoryID) == [hafalan, tilawah])
     }
 
     // MARK: - Ranges
@@ -208,7 +202,6 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [yesterday, justAfterMidnight],
-            categories: categories(),
             range: .today,
             now: date(),
             calendar: calendar
@@ -226,7 +219,6 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [previousSunday, monday, sunday, nextMonday],
-            categories: categories(),
             range: .week,
             now: date(),
             calendar: calendar
@@ -243,7 +235,6 @@ struct TomatoPileProviderTests {
 
         let pile = TomatoPileProvider.tomatoes(
             in: [lastMonth, firstOfMonth, lastOfMonth, nextMonth],
-            categories: categories(),
             range: .month,
             now: date(day: 15),
             calendar: calendar
@@ -261,7 +252,7 @@ struct TomatoPileProviderTests {
             plannedMinutes: 40,
             elapsedSeconds: 40 * 60
         )
-        let yellow = session(
+        let badTomato = session(
             at: date(hour: 10),
             elapsedSeconds: 6 * 60,
             status: .interrupted,
@@ -275,15 +266,16 @@ struct TomatoPileProviderTests {
         )
 
         let pile = TomatoPileProvider.tomatoes(
-            in: [completed, yellow, tooShort],
-            categories: categories(),
+            in: [completed, badTomato, tooShort],
             range: .today,
             now: date(),
             calendar: calendar
         )
 
-        #expect(TomatoPileProvider.tomato(for: completed, categories: categories()) == pile.first)
-        #expect(TomatoPileProvider.tomato(for: yellow, categories: categories()) == pile.last)
-        #expect(TomatoPileProvider.tomato(for: tooShort, categories: categories()) == nil)
+        #expect(TomatoPileProvider.tomato(for: completed) == pile.first)
+        #expect(pile.first?.outcome == .good)
+        #expect(TomatoPileProvider.tomato(for: badTomato) == pile.last)
+        #expect(pile.last?.outcome == .bad)
+        #expect(TomatoPileProvider.tomato(for: tooShort) == nil)
     }
 }

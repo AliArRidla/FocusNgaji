@@ -8,9 +8,10 @@
 //  and can be dragged and thrown (DECISIONS.md H-01, H-02; ARCHITECTURE.md §6).
 //
 //  Differences from Dzikr: the Start button is drawn and tapped in SwiftUI
-//  above the scene, tomatoes are coloured by category (or yellow, T-02) and
-//  drawn procedurally by `TomatoNode`, and the scene diffs the supplied pile
-//  by session id so a completed session spawns exactly once. Like Dzikr's
+//  above the scene, tomatoes come in two kinds — good (smiling) or bad (sad),
+//  never split by category (T-01, T-02) — and are drawn from the asset catalog
+//  by `TomatoNode`, and the scene diffs the supplied pile by session id so a
+//  completed session spawns exactly once. Like Dzikr's
 //  Start Focus node, the scene still carries a static capsule body at the
 //  button's position (`HomeLayout.startButtonCenter` / `startButtonCapsule`),
 //  so tomatoes collide with the button and pile on top of it instead of
@@ -256,13 +257,12 @@ final class TomatoScene: SKScene, SKPhysicsContactDelegate {
         }
 
         // Keep existing nodes untouched unless their look changed (for
-        // example after a category colour edit in Settings).
+        // example if the same session is previewed with another outcome).
         var missing: [PileTomato] = []
         for tomato in pile {
             if let existing = tomatoNodes[tomato.id] {
-                let unchanged = existing.colorHex == tomato.colorHex
+                let unchanged = existing.outcome == tomato.outcome
                     && existing.radius == tomato.radius
-                    && existing.isYellow == tomato.isYellow
                 if unchanged { continue }
                 if draggedTomato === existing {
                     finishDrag(cancelled: true)

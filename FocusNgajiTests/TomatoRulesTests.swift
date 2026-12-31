@@ -16,7 +16,7 @@ import Testing
 
 struct TomatoRulesTests {
 
-    @Test func completedSessionEarnsFullTomato() {
+    @Test func completedSessionEarnsGoodTomato() {
         let session = makeRuleSession(
             startDate: .now,
             status: .completed,
@@ -25,12 +25,12 @@ struct TomatoRulesTests {
             elapsedSeconds: 25 * 60
         )
 
-        #expect(TomatoRules.outcome(for: session) == .full)
+        #expect(TomatoRules.outcome(for: session) == .good)
         #expect(TomatoRules.awardsTomato(session))
-        #expect(!TomatoRules.isYellow(session))
+        #expect(!TomatoRules.isBad(session))
     }
 
-    @Test func shortCompletedSessionStillEarnsFullTomato() {
+    @Test func shortCompletedSessionStillEarnsGoodTomato() {
         // A one-minute manual entry is stored completed, so it counts (T-06).
         let session = makeRuleSession(
             startDate: .now,
@@ -41,16 +41,16 @@ struct TomatoRulesTests {
             elapsedSeconds: 60
         )
 
-        #expect(TomatoRules.outcome(for: session) == .full)
+        #expect(TomatoRules.outcome(for: session) == .good)
     }
 
-    @Test func stoppedSessionEarnsYellowFromFiveMinutesUp() {
+    @Test func stoppedSessionEarnsBadFromFiveMinutesUp() {
         let justOver = makeRuleSession(
             startDate: .now,
             status: .stopped,
             stopReason: .userStopped,
             completedDate: .now,
-            elapsedSeconds: TomatoRules.yellowThresholdSeconds
+            elapsedSeconds: TomatoRules.badThresholdSeconds
         )
         let longRun = makeRuleSession(
             startDate: .now,
@@ -60,10 +60,10 @@ struct TomatoRulesTests {
             elapsedSeconds: 20 * 60
         )
 
-        #expect(TomatoRules.outcome(for: justOver) == .partial)
-        #expect(TomatoRules.outcome(for: longRun) == .partial)
-        #expect(TomatoRules.isYellow(justOver))
-        #expect(TomatoRules.yellowThresholdSeconds == 5 * 60)
+        #expect(TomatoRules.outcome(for: justOver) == .bad)
+        #expect(TomatoRules.outcome(for: longRun) == .bad)
+        #expect(TomatoRules.isBad(justOver))
+        #expect(TomatoRules.badThresholdSeconds == 5 * 60)
     }
 
     @Test func stoppedSessionUnderFiveMinutesEarnsNothing() {
@@ -72,7 +72,7 @@ struct TomatoRulesTests {
             status: .stopped,
             stopReason: .userStopped,
             completedDate: .now,
-            elapsedSeconds: TomatoRules.yellowThresholdSeconds - 1
+            elapsedSeconds: TomatoRules.badThresholdSeconds - 1
         )
         let quickStop = makeRuleSession(
             startDate: .now,
@@ -87,7 +87,7 @@ struct TomatoRulesTests {
         #expect(!TomatoRules.awardsTomato(secondUnder))
     }
 
-    @Test func interruptedSessionFollowsTheSameYellowRule() {
+    @Test func interruptedSessionFollowsTheSameBadRule() {
         let interrupted = makeRuleSession(
             startDate: .now,
             status: .interrupted,
@@ -103,7 +103,7 @@ struct TomatoRulesTests {
             elapsedSeconds: 60
         )
 
-        #expect(TomatoRules.outcome(for: interrupted) == .partial)
+        #expect(TomatoRules.outcome(for: interrupted) == .bad)
         #expect(TomatoRules.outcome(for: interruptedEarly) == .none)
     }
 
@@ -117,9 +117,9 @@ struct TomatoRulesTests {
         #expect(TomatoRules.outcome(for: running) == .none)
     }
 
-    @Test func stopwatchCanOnlyEarnYellowNeverFull() {
+    @Test func stopwatchCanOnlyEarnBadNeverGood() {
         // O-01: a stopwatch is stopped by definition, so from five minutes it
-        // earns a yellow tomato and no full one, however long it ran.
+        // earns a bad tomato and never a good one, however long it ran.
         let stopwatch = makeRuleSession(
             startDate: .now,
             plannedMinutes: 0,
@@ -130,7 +130,7 @@ struct TomatoRulesTests {
             elapsedSeconds: 90 * 60
         )
 
-        #expect(TomatoRules.outcome(for: stopwatch) == .partial)
+        #expect(TomatoRules.outcome(for: stopwatch) == .bad)
     }
 }
 
