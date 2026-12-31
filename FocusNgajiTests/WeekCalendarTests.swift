@@ -240,13 +240,13 @@ struct WeekTimelineTests {
 
         let completedEntry = try #require(byID[completedSession.sessionID])
         #expect(completedEntry.status == .completed)
-        #expect(completedEntry.outcome == .full)
+        #expect(completedEntry.outcome == .good)
         #expect(completedEntry.plannedMinutes == 25)
         #expect(completedEntry.block.isManual == false)
 
         let partialEntry = try #require(byID[stoppedPartial.sessionID])
         #expect(partialEntry.status == .stopped)
-        #expect(partialEntry.outcome == .partial)
+        #expect(partialEntry.outcome == .bad)
         // Stopped sessions keep their planned end as the block end.
         #expect(partialEntry.block.end == stoppedPartialStart.addingTimeInterval(25 * 60))
         #expect(partialEntry.block.focusedSeconds == 600)
@@ -257,11 +257,11 @@ struct WeekTimelineTests {
 
         let interruptedEntry = try #require(byID[interrupted.sessionID])
         #expect(interruptedEntry.status == .interrupted)
-        #expect(interruptedEntry.outcome == .partial)
+        #expect(interruptedEntry.outcome == .bad)
 
         let manualEntry = try #require(byID[manual.sessionID])
         #expect(manualEntry.status == .completed)
-        #expect(manualEntry.outcome == .full)
+        #expect(manualEntry.outcome == .good)
         #expect(manualEntry.block.isManual)
         #expect(manualEntry.plannedMinutes == 20)
     }
@@ -600,8 +600,8 @@ struct CalendarFormattingTests {
         #expect(CalendarFormatting.statusLabel(for: .interrupted) == "Interrupted")
         #expect(CalendarFormatting.statusLabel(for: .running) == "Running")
 
-        #expect(CalendarFormatting.tomatoLabel(for: .full) == "Full tomato")
-        #expect(CalendarFormatting.tomatoLabel(for: .partial) == "Yellow tomato")
+        #expect(CalendarFormatting.tomatoLabel(for: .good) == "Good tomato")
+        #expect(CalendarFormatting.tomatoLabel(for: .bad) == "Bad tomato")
         #expect(CalendarFormatting.tomatoLabel(for: .none) == "No tomato")
     }
 
@@ -655,7 +655,7 @@ struct ManualEntryCalendarTests {
         #expect(entry.block.sessionID == session.sessionID)
         #expect(entry.block.isManual)
         #expect(entry.status == .completed)
-        #expect(entry.outcome == .full)
+        #expect(entry.outcome == .good)
         #expect(entry.block.focusedSeconds == 2_400)
         #expect(entry.block.start == start)
         #expect(entry.block.end == start.addingTimeInterval(2_400))
@@ -665,23 +665,21 @@ struct ManualEntryCalendarTests {
         let summary = StatsCalculator.summary(in: stored, period: .day, containing: start, calendar: calendar)
         #expect(summary.sessionCount == 1)
         #expect(summary.focusedSeconds == 2_400)
-        #expect(summary.fullTomatoes == 1)
-        #expect(summary.yellowTomatoes == 0)
+        #expect(summary.goodTomatoes == 1)
+        #expect(summary.badTomatoes == 0)
         #expect(summary.secondsByCategory[category.id] == 2_400)
 
         // Streak counts the day.
         #expect(StreakCalculator.hasCompletedSession(on: start, sessions: stored, calendar: calendar))
 
-        // Tomato pile: one full tomato in the category colour for that day.
+        // Tomato pile: one good tomato for that day, whatever the category.
         let pile = TomatoPileProvider.tomatoes(
             in: stored,
-            categories: [category],
             range: .today,
             now: start,
             calendar: calendar
         )
         #expect(pile.map(\.id) == [session.sessionID])
-        #expect(pile.first?.colorHex == "#EE7D2B")
-        #expect(pile.first?.isYellow == false)
+        #expect(pile.first?.outcome == .good)
     }
 }

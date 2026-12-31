@@ -12,7 +12,7 @@
 import Foundation
 
 /// Aggregation window for the summary page (T-04).
-enum StatsPeriod: String, CaseIterable, Sendable {
+enum StatsPeriod: String, CaseIterable, Hashable, Sendable {
     case day
     case week
     case month
@@ -35,15 +35,15 @@ struct StatsSummary: Equatable, Sendable {
     var focusedSeconds: Int = 0
     /// Counted sessions in the period.
     var sessionCount: Int = 0
-    /// Sessions worth a full tomato (T-01, T-06).
-    var fullTomatoes: Int = 0
-    /// Sessions worth a yellow tomato (T-02).
-    var yellowTomatoes: Int = 0
+    /// Sessions worth a good tomato (T-01, T-06).
+    var goodTomatoes: Int = 0
+    /// Sessions worth a bad tomato (T-02).
+    var badTomatoes: Int = 0
     /// Focused seconds keyed by `FocusCategory.id`.
     var secondsByCategory: [UUID: Int] = [:]
 
-    /// Full plus yellow tomatoes — what the pile and the summary show.
-    var totalTomatoes: Int { fullTomatoes + yellowTomatoes }
+    /// Good plus bad tomatoes. Tomatoes are never split by category.
+    var totalTomatoes: Int { goodTomatoes + badTomatoes }
 }
 
 /// One chart bucket: when it starts and what happened inside it.
@@ -150,9 +150,12 @@ enum StatsCalculator {
             summary.secondsByCategory[session.categoryID, default: 0] += seconds
 
             switch TomatoRules.outcome(for: session) {
-            case .full: summary.fullTomatoes += 1
-            case .partial: summary.yellowTomatoes += 1
-            case .none: break
+            case .good:
+                summary.goodTomatoes += 1
+            case .bad:
+                summary.badTomatoes += 1
+            case .none:
+                break
             }
         }
         return summary

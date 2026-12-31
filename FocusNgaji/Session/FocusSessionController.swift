@@ -160,7 +160,7 @@ final class FocusSessionController {
     }
 
     /// Ends the running session because the user stopped it. The elapsed time
-    /// is frozen and the session earns a yellow tomato from five minutes up
+    /// is frozen and the session earns a bad tomato from five minutes up
     /// (T-02, T-07).
     func stopByUser() {
         updateRemaining()

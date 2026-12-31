@@ -78,11 +78,6 @@ struct HomeView: View {
         FocusTimeFormatter.string(forSeconds: max(0, selectedMinutes) * 60)
     }
 
-    private var selectedTint: Color {
-        guard let category = selectedCategory else { return Palette.tomato.color }
-        return Color(hex: category.colorHex) ?? Palette.tomato.color
-    }
-
     /// Category of the running session, used for the focus screen's label and tint.
     private var activeCategory: FocusCategory? {
         guard let id = session.activeSession?.categoryID else { return nil }
@@ -93,7 +88,6 @@ struct HomeView: View {
     private var pileTomatoes: [PileTomato] {
         TomatoPileProvider.tomatoes(
             in: sessions,
-            categories: categories,
             range: pileRange,
             now: Date()
         )
@@ -110,8 +104,7 @@ struct HomeView: View {
             if showDurationPicker {
                 DurationPickerView(
                     minutes: durationBinding,
-                    isPresented: $showDurationPicker,
-                    tint: selectedTint
+                    isPresented: $showDurationPicker
                 )
                 .transition(.opacity)
                 .zIndex(1)
@@ -159,9 +152,9 @@ struct HomeView: View {
             await session.restoreActiveSession()
             updateSceneState()
         }
-        // Sync the derived pile into the scene whenever sessions, categories,
-        // or the selected range change. Diffing by session id means a session
-        // that just finished spawns exactly one tomato.
+        // Sync the derived pile into the scene whenever sessions or the
+        // selected range change. Diffing by session id means a session that
+        // just finished spawns exactly one tomato.
         .onChange(of: pileTomatoes, initial: true) { _, tomatoes in
             gameScene.reload(with: tomatoes)
         }

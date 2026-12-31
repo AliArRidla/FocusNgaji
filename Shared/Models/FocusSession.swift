@@ -34,7 +34,7 @@ final class FocusSession {
     var stopReasonRaw: String?
     /// When the session ended or was logged.
     var completedDate: Date?
-    /// Actual focused time; drives the yellow-tomato rule and statistics.
+    /// Actual focused time; drives the bad-tomato threshold and statistics.
     var elapsedSeconds: Int = 0
     /// Prevents double-spawning in the tomato scene.
     var tomatoSpawned: Bool = false

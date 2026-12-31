@@ -102,12 +102,16 @@ elapsed time.
 | `statusRaw` | `String` | `running`, `completed`, `stopped`, `interrupted`. |
 | `stopReasonRaw` | `String?` | `timeUp`, `userStopped`, `interrupted`. |
 | `completedDate` | `Date?` | When the session ended or was logged. |
-| `elapsedSeconds` | `Int` | Actual focused time; drives the yellow-tomato rule and statistics. |
+| `elapsedSeconds` | `Int` | Actual focused time; drives the bad-tomato threshold and statistics. |
 | `tomatoSpawned` | `Bool` | Prevents double-spawning. |
 
 Tomatoes are **derived**, not stored as objects: `TomatoRules` maps a session to
-`.full` (category colour), `.partial` (yellow), or `.none`, and `TomatoPileProvider` selects the sessions
-visible for the chosen range (today / week / month).
+`.good` (smiling `tomato` artwork, any completed session), `.bad` (sad `tomato-failed-2`
+artwork, stopped/interrupted from five minutes up), or `.none`. The category never changes a
+tomato, and tomatoes are never split or counted per category (T-01, T-02). `TomatoPileProvider`
+selects the sessions visible for the chosen range (today / week / month) and carries each
+tomato's kind and radius. Both images live in `FocusNgaji/Resources/Assets.xcassets` (app
+target; `TomatoArt` maps outcomes to asset names).
 
 ### Settings
 
@@ -140,12 +144,14 @@ store, a view, or a clock (they take `Date` and `Calendar` as parameters).
 
 | Rule | Owner | Tests |
 |------|-------|-------|
-| Which tomato a session earns (full / yellow / none) | `TomatoRules` | Yes |
+| Which tomato a session earns (good / bad / none, never split by category) | `TomatoRules` | Yes |
 | Tomato size from planned minutes (Dzikr curve) | `TomatoSize` | Yes |
-| Which finished sessions appear in the Home pile for today / week / month, with resolved colour and radius | `TomatoPileProvider` | Yes |
+| Which finished sessions appear in the Home pile for today / week / month, with kind (good/bad) and radius | `TomatoPileProvider` | Yes |
 | Whether the next break is short or long | `BreakPlanner` (count of completed sessions since the last long break) | Yes |
 | Effective focused time of a session (recorded + time since the current run began; elapsed at end capped at the planned length) | `SessionClock` | Yes |
-| Aggregations: minutes per category per period | `StatsCalculator` | Yes |
+| Aggregations: minutes per category per period, good/bad tomato totals (no per-category tomatoes) | `StatsCalculator` | Yes |
+| Summary snapshot: totals, previous-period deltas, category rows with largest-remainder shares, 7-day/daily averages, chart buckets/points (DST-safe day blocks), global gentle streak, forward navigation | `SummaryCalculator` (Shared/Rules) | Yes |
+| Summary copy and text formatting: period titles, subtitles, metric parts, axis labels, delta and streak copy, row accessibility labels | `SummaryFormatting` (app target, Foundation-only) | Yes |
 | Weekly timeline blocks for the calendar | `TimelineBuilder` | Yes |
 | Calendar week: seven day columns, day-clipped blocks, week sessions, week navigation and localized title | `WeekTimeline` | Yes |
 | Overlap lanes and day fractions for one timeline column | `DayBlockLayout` (app target) | Yes |
@@ -170,7 +176,7 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   session mid-way — alarm cancelled, End tapped in the Live Activity, or the alarm missing on
   relaunch before `endDate` — ends it immediately as a stop: `interrupted`, or `stopped` /
   `userStopped` when the user ended it, treated exactly like `stopped` for tomatoes and
-  statistics (T-07: yellow from 5 minutes up, never full). `elapsedSeconds` is frozen at the
+  statistics (T-07: bad tomato from 5 minutes up, never good). `elapsedSeconds` is frozen at the
   moment the session ends via `SessionClock.elapsedSeconds(for:endedAt:)`: time since
   `startDate`, capped at the planned length.
 - **End from the Live Activity** — `EndFocusIntent` cancels (or stops, when already alerting)
@@ -185,7 +191,7 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   break. While the alarm is still ringing past `endDate`, the focus screen waits for the
   user to stop it; AlarmKit dropping the alarm then completes the session.
 - **Stop** — hold-to-stop (countdown) or stop button (stopwatch): mark `stopped` /
-  `userStopped`, record elapsed time, compute yellow tomato.
+  `userStopped`, record elapsed time, compute the bad-tomato outcome.
 - **Restore** — on launch (`restoreActiveSession()`, from the root view's `.task`) reconcile
   the stored `running` session with AlarmKit (same strategy as Dzikr Tracking): alarm
   `.countdown`/`.scheduled` → keep running; `.alerting` → keep the focus screen up until the
@@ -200,12 +206,14 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   transparent full-screen scene over the Home gradient, edge loop, dynamic tomatoes,
   accelerometer-driven gravity (60 Hz, 5× tilt), Dzikr's soft impact haptics, and drag/throw
   gestures (drag pauses the body, release applies its velocity). `TomatoNode` draws each
-  tomato procedurally in the category colour — or yellow for stopped/interrupted sessions
-  from five minutes up (T-02) — with a highlight, leaf, and stem, sized by `TomatoSize`.
+  tomato from the asset catalog — the smiling `tomato` for a good tomato (any completed
+  session) or the sad `tomato-failed-2` for a bad tomato (stopped/interrupted from five
+  minutes up, T-02) — as an `SKSpriteNode` texture sized `2 × radius / physicsScale` so the
+  artwork matches the physics circle; the category never changes the artwork (T-01, T-02).
   `reload(with:)` diffs `TomatoPileProvider` items by session id: a newly finished session
   spawns once near the top **inside** the edge loop (a single tomato at the centre ±30 pt like
   Dzikr's `spawnItem`, a rebuilt batch spread across the width), removed sessions are dropped,
-  and existing nodes are not disturbed. `TomatoSpawnLayout` is the pure helper that keeps
+  and existing nodes are not disturbed unless their outcome or radius changed. `TomatoSpawnLayout` is the pure helper that keeps
   every spawned circle fully inside the scene frame — spawning above the frame would land the
   tomato on the invisible outside of the closed edge loop (#46). **The Start button is a
   solid obstacle** (H-03): the scene keeps a static capsule physics body — one middle
@@ -226,8 +234,10 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   hints on Home (H-05). `HomePlaceholderView` is retired.
 - **`DurationPickerView`** — full-screen flat-`canvas` overlay ported from Dzikr's ruler:
   0 (stopwatch) and 5…180 in 5-minute steps, snapping, per-minute selection haptics, a
-  `TomatoSize` preview in the category tint, a stopwatch explanation at 0, and a Liquid Glass
-  Done at the same 25% position as Start. VoiceOver exposes it as an adjustable control.
+  `TomatoGlyph(outcome: .good, …)` preview sized by `TomatoSize` (the smiling artwork for
+  every category — the category tint parameter was removed with T-01), a stopwatch
+  explanation at 0 ("Earns a bad tomato from 5 minutes."), and a Liquid Glass Done at the same
+  25% position as Start. VoiceOver exposes it as an adjustable control.
 - **`CategoryPickerView`** — full-screen flat-`canvas` overlay with a glass close button;
   selecting a chip persists `AppSettings.selectedCategoryID` and closes the picker.
 - **`PagerCanvas`** (`Home/PagerCanvas.swift`, `Home/PagerLayout.swift`, #16) — the
@@ -252,8 +262,8 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   slabs sits **one shared backdrop**: the Home gradient and the flat `canvas` cross-fade by
   `PagerLayout.backdropBlend(translation:screenSize:)` (0 at Home, 1 on any other page,
   following the axis that travelled furthest), and the pages themselves draw no opaque
-  background inside the pager (`pagerDrawsBackdrop` tells `PagerPageScaffold` and
-  `CalendarPage` to skip their own; `HomeView.homeCanvas` has no gradient of its own). At
+  background inside the pager (`pagerDrawsBackdrop` tells `PagerPageScaffold`, `CalendarPage`,
+  and `SummaryPage` to skip their own; `HomeView.homeCanvas` has no gradient of its own). At
   rest each page shows exactly its V-08 background; during a swipe the pages slide over one
   continuous surface with no hard colour seam. **Stable page contents:** `PagerCanvas` builds
   each page once when it is created and stores it in a `PagerSlab`; the canvas body reads no
@@ -274,15 +284,46 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   which ignores the safe area. A window probe passes the real safe-area insets to pages
   through `pagerSafeAreaInsets`. `PagerCanvas` exposes "Open Calendar / Summary / Settings"
   VoiceOver actions on the container.
-- **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for the remaining
-  scaffold pages (Summary, Settings): flat `canvas` background (V-08) when used outside the
-  pager; inside `PagerCanvas` the pager's shared backdrop shows through
-  (`pagerDrawsBackdrop`). It carries a Liquid Glass `CircleIconButton` back arrow ("Back to
-  Home", H-06), an optional trailing `accessory` on the back-arrow row, the
+- **`PagerPageScaffold`** (`Home/PagerPageScaffold.swift`) — shared layout for the
+  scaffold-based pages (currently Settings, plus preview stand-ins): flat `canvas` background
+  (V-08) when used outside the pager; inside `PagerCanvas` the pager's shared backdrop shows
+  through (`pagerDrawsBackdrop`). It carries a Liquid Glass `CircleIconButton` back arrow
+  ("Back to Home", H-06), an optional trailing `accessory` on the back-arrow row, the
   `Typography.screenTitle` title with a short subtitle, and a scrolling content column with
-  safe-area padding. `SummaryPage` and `SettingsPage` still use it with a "coming soon" glass
-  card until #19/#20. The Home scene is paused while any non-home page is showing
-  (`setActive(false)`).
+  safe-area padding. `SettingsPage` still uses it with a "coming soon" glass card until #20.
+  Summary and Calendar own their pinned glass headers and scroll directly. The Home scene is
+  paused while any non-home page is showing (`setActive(false)`).
+- **Summary** (`SummaryPage`, `SummaryComponents`, `SummaryTrendChart`, `SummaryFormatting`,
+  `Shared/Rules/SummaryCalculator.swift`; #19, T-04) — revealed by swiping up from Home (H-05)
+  and painted on flat `canvas` (outside the pager) or the pager's shared backdrop. The pinned
+  Liquid Glass header (`.glassHeader`) carries a back arrow (`CircleIconButton`, "chevron.up",
+  "Back to Home", H-06) on the left, a period menu (Day / Week / Month / Year with a Today /
+  This week / This month / This year jump) and an All categories filter menu on the right,
+  then the "Summary" title and a bold date line with small previous/next period chevrons
+  (forward disabled once the current period is reached; `anchorDate` normalises to the period
+  start). `SummaryCalculator.snapshot` builds everything in one pure pass on an injected
+  `now` and `calendar`: totals, previous period, category rows (seconds desc → sortOrder →
+  name → id, largest-remainder whole percentages summing to 100, fallback "Uncategorised"
+  row and `#EE7D2B` colour), chart buckets/points, averages (7-day window ending on the anchor
+  day for Day with the previous 7 days as baseline; period focus ÷ days for Week/Month/Year),
+  global gentle streak, and forward navigation. The category filter restricts totals, rows,
+  chart, and averages, but the streak always counts every category. The page scrolls four
+  sections: **totals** (Total tomatoes = good + bad, Total focus), **Tomato details** (Good
+  tomatoes with the smiling artwork and Bad tomatoes with the sad artwork, each with a delta
+  vs the previous period, plus a decorative `SummaryTomatoPile` of mixed good/bad artwork
+  clipped by the card's 28 pt bottom corners — no per-category tomatoes), **Gentle streak**
+  (consecutive days with ≥ 1 completed session, non-punitive copy), and **Focus
+  distribution** (period focus + daily/7-day average metrics with deltas, a stacked Swift
+  Charts `BarMark` trend of focused minutes by category with hidden legend, 148 pt height,
+  calendar-aware x labels and duration y labels, and one `SummaryCategoryRow` per category:
+  proportional rounded colour bar carrying the whole-percent share in white, then name and
+  duration in `ink`/`inkSoft`; no tomato counts). Empty periods show a quiet empty-state
+  line instead of the chart and rows. Paywall banners, "BETA", tags, and "Abandoned" wording
+  from the references are omitted. `SummaryCalculator.chartBuckets(.day)` places boundaries
+  at local 00:00, 03:00 … 21:00 plus the next midnight so 23- and 25-hour DST days stay fully
+  covered; chart points attribute sessions by `completedDate ?? startDate` and exclude
+  running sessions. `SummaryFormatting` holds all copy/formatting as Foundation-only helpers
+  with fixed-calendar unit tests.
 - **Weekly calendar** (`CalendarPage`, `DayTimelineView`, `DayBlockLayout`,
   `SessionDetailView`, `ManualEntryView`, `CalendarFormatting`; #17, #18, T-05, T-06) —
   `WeekTimeline` builds the week containing a date with the locale's week start: seven
@@ -307,10 +348,11 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   see DECISIONS.md). The timeline scrolls to the first session hour on appear and whenever
   the visible dates change, else the current hour. Tapping a block presents
   `SessionDetailView` (category, full date, time range, focused and planned durations,
-  status, source, tomato) in a sheet. The "+" button presents `ManualEntryView`: category
+  status, source, good/bad tomato artwork via `TomatoDot` and `CalendarFormatting.tomatoLabel`
+  — "Good tomato" / "Bad tomato" / "No tomato") in a sheet. The "+" button presents `ManualEntryView`: category
   chips, date and start-time pickers, glass duration field, inline validation messages after
   a save attempt, and a full-width glass Save button. On save the form calls
-  `ManualEntryFactory.makeSession` (status `.completed`, `isManual = true`, full tomato),
+  `ManualEntryFactory.makeSession` (status `.completed`, `isManual = true`, good tomato),
   inserts it into SwiftData, moves the calendar to the entry's day, and dismisses; `@Query`
   in `CalendarPage` and `HomeView` refreshes the calendar, statistics, streak, and pile
   immediately.
@@ -328,8 +370,9 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   tappable controls, and every helper keeps an `ultraThinMaterial`/tint fallback. The
   primary button is a glass capsule tinted with `Palette.button`; `PillButton`,
   `CircleIconButton`, `CategoryChip`, `SegmentedPill`, `CardPanel`, the Home category
-  selector, the Focus category badge, the manual-entry duration field, and the calendar
-  controls/blocks are all glass. `glassHeader` is used by the calendar.
+  selector, the Focus category badge, the manual-entry duration field, the summary header
+  menus/step buttons/streak icon, and the calendar controls/blocks are all glass.
+  `glassHeader` is used by the calendar and the summary.
 - Backgrounds: gradient Home, flat `canvas` on every other page (`ScreenBackground(style:)`,
   V-08). Inside `PagerCanvas` one shared backdrop draws both and cross-fades between them
   while pages move, so at rest the rule holds and during swipes the surface stays continuous.
@@ -337,8 +380,13 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   `.metricUnit` for summary numbers, tabular digits for changing numerals (V-07).
 - Shared components: `PrimaryCapsuleButton`, `PillButton` (tonal/outline), `CircleIconButton`,
   `CategoryChip`, `SegmentedPill`, `MetricTile`, `SectionHeader`, `CardPanel`
-  (clear glass panel / `groupFill`-tinted grouped), `SettingsRow`. Cards keep 28 pt continuous
-  corners and no outline (V-08).
+  (clear glass panel / `groupFill`-tinted grouped), `SettingsRow`, `TomatoGlyph` (asset-backed
+  good/bad tomato at any diameter). Cards keep 28 pt continuous corners and no outline (V-08).
+- Tomato artwork (`DesignSystem/Components/TomatoGlyph.swift`, `TomatoArt`): only two kinds —
+  good = smiling `tomato`, bad = sad `tomato-failed-2`, both from the app asset catalog; used
+  by the summary totals/tomato-details cards and decorative pile, `TomatoDot`,
+  `DurationPickerView`, and `TomatoNode` via `SKTexture(imageNamed:)`. Distribution rows carry
+  no tomatoes. Never tinted by category (T-01, T-02).
 - Focus screen (`FocusView`, `Focus/`): flat `canvas` background, a glass category pill
   (colour dot + `ink` label, V-05), the 92 pt rounded monospaced timer in `.timer`, and the
   stop control at the bottom: `HoldToStopControl` for countdowns (1.8 s hold, category-tinted
@@ -346,15 +394,24 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   and a "Time's up" notice while a finished alarm is still ringing. No back button, pause
   control, or music/audio icon (S-06, S-10).
 - Home and its pickers (`HomeView`, `Home/`): gradient background, `Palette.timer` numerals,
-  category selector as a glass capsule in `ink` with a category-colour dot, procedural
-  tomatoes in category colours or yellow `#E9B44C`; the duration ruler keeps its selected
-  numeral in `ink` (category colours never carry text, V-05) with a `tomato` centre marker,
-  and both pickers sit on flat `canvas` (V-08) with glass controls.
+  category selector as a glass capsule in `ink` with a category-colour dot, and asset-backed
+  good/bad tomatoes (smiling `tomato` / sad `tomato-failed-2`, never tinted by category);
+  the duration ruler keeps its selected numeral in `ink` (category colours never carry text,
+  V-05) with a `tomato` centre marker, previews the good tomato artwork, and both pickers sit
+  on flat `canvas` (V-08) with glass controls.
+- Summary (`SummaryPage`, `Summary/`): pinned glass header, clear glass cards, summary
+  metrics in `Palette.ink`/`inkSoft` (V-07), category-colour stacked chart bars, and
+  `SummaryCategoryRow` bars with a category-colour fill and white whole-percent text (the
+  summary-only V-05 exception; name and duration stay in `ink`/`inkSoft` on the glass card,
+  and VoiceOver repeats the share and duration). Tomato details and the decorative pile use
+  the good/bad artwork, never category colours. Deltas use `tomato` for increases and
+  `inkSoft` for decreases.
 - Weekly calendar (`CalendarPage`, `DayTimelineView`, `Calendar/`): scrolling content under a
   glass header, glass day pills with a `tomato`-tinted joined pill for the 2-day range, and
   category-tinted Liquid Glass timeline blocks with white category names and dark
   durations (V-09 revised). Chips, pickers, and detail rows keep `ink` text on glass;
-  validation icons stay `tomato`, validation copy stays `ink`.
+  validation icons stay `tomato`, validation copy stays `ink`. Session detail and calendar
+  dots use `TomatoDot` good/bad artwork (or a quiet hollow ring when none).
 - `DesignSystemGallery` (DEBUG preview) renders every token and component in light and dark.
 
 ## 8. App blocking (Screen Time)
@@ -380,11 +437,15 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 
 ## 10. Testing strategy
 
-- **Unit tests (Swift Testing)** cover pure domain logic: tomato rules, size curve, break
-  planner, session clock, stats aggregation, timeline builder, week timeline (boundaries,
-  clipping across midnight, DST weeks, titles), day-block lanes, calendar formatting, compact
-  durations, streak, manual entries and their validation — plus persistence: model defaults
-  and round-trips, `AppSettings` defaults/fallbacks, and idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
+- **Unit tests (Swift Testing)** cover pure domain logic: tomato rules (good/bad/none and
+  the 5-minute threshold, never split by category), size curve, break planner, session clock,
+  stats aggregation (good/bad totals, no per-category tomatoes), summary snapshot/rows/
+  shares/deltas/averages/chart buckets and points (including 23- and 25-hour DST days)/gentle
+  streak/navigation, summary formatting and accessibility copy, tomato artwork names and
+  asset loading, timeline builder, week timeline (boundaries, clipping across midnight, DST
+  weeks, titles), day-block lanes, calendar formatting, compact durations, streak, manual
+  entries and their validation — plus persistence: model defaults and round-trips,
+  `AppSettings` defaults/fallbacks, and idempotent category seeding. Each persistence test gets a fresh in-memory `ModelContainer`
   and an isolated `UserDefaults` suite (`TestSupport.swift`). The session engine is tested
   the same way with a fake `AlarmScheduling`, a hand-moved clock, and an isolated defaults
   suite: start, stop, complete-once, Live Activity end signal, and every restore case
@@ -414,8 +475,8 @@ state transition is unit-testable (`FocusSessionControllerTests`).
 | `FocusSessionController` | Base for start/stop/complete/restore; adds extend, break flow |
 | `AlarmScheduler` | Same AlarmKit wrapper with FocusNgaji metadata & tint colors |
 | `Shared/DzikrAlarmMetadata`, `EndFocusIntent` | `FocusAlarmMetadata`, end intent, start intent |
-| `GameScene` in `ContentView.swift` | `TomatoScene` with category colors, drag/throw, paged home |
+| `GameScene` in `ContentView.swift` | `TomatoScene` with good/bad asset tomatoes, drag/throw, paged home |
 | `FocusView`, `HoldToStopControl` | Focus screen and hold-to-stop control (no pause control, S-06) |
-| `DurationPickerView` (ruler + `TomatoSize`) | Ruler picker recolored to palette, per-category persistence |
+| `DurationPickerView` (ruler + `TomatoSize`) | Ruler picker recolored to palette, good-tomato preview, per-category persistence |
 | `ApTheme` dark palette | Replaced by FocusPomo light + dark tokens |
 | `DzikrAlarmLiveActivity` | Live Activity + Dynamic Island for focus and breaks |

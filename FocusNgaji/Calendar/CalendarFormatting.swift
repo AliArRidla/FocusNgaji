@@ -136,8 +136,8 @@ enum CalendarFormatting {
     /// Tomato earned by the session (T-01, T-02, T-06).
     static func tomatoLabel(for outcome: TomatoOutcome) -> String {
         switch outcome {
-        case .full: return "Full tomato"
-        case .partial: return "Yellow tomato"
+        case .good: return "Good tomato"
+        case .bad: return "Bad tomato"
         case .none: return "No tomato"
         }
     }

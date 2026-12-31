@@ -73,9 +73,11 @@ enum Palette {
 
     /// Seed colours for the built-in categories (V-03).
     ///
-    /// Category colours are used for dots, rings, bars, and tomato fills — never
-    /// as a background for text, because neither white nor ink reaches 4.5:1 on
-    /// them (V-05).
+    /// Category colours are used for dots, rings, chart bars, and calendar
+    /// timeline blocks — never as a background for text, because neither white
+    /// nor ink reaches 4.5:1 on them (V-05, with the calendar-block and summary
+    /// distribution-bar exceptions recorded there). Tomatoes use their own
+    /// good/bad artwork and are never tinted by category (T-01, T-02).
     enum Category {
         static let tilawah = HexColor(hex: "#EE7D2B")!
         static let hafalan = HexColor(hex: "#7C9A6E")!
