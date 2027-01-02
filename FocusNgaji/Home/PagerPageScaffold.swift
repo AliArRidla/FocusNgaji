@@ -74,8 +74,9 @@ struct PagerPageScaffold<Content: View, Accessory: View>: View {
                             .accessibilityAddTraits(.isHeader)
 
                         Text(subtitle)
-                            .font(Typography.caption)
+                            .font(Typography.bodyEmphasis)
                             .foregroundStyle(Palette.inkSoft.color)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     content()

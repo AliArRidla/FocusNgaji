@@ -123,6 +123,15 @@ break 20 min, long-break interval 4 cycles, `pileRange` `.today`, no selected ca
 onboarding not completed. Missing, wrong-type, or unknown raw values fall back to the default
 instead of crashing.
 
+`SettingsPage` reads and writes those same keys with `@AppStorage` (identical `focusngaji.`
+names), so a change made on Settings reaches Home live: the pile range is read by `HomeView`
+through `@AppStorage`, and the Focus Duration row edits the selected category's
+`FocusCategory.focusMinutes` — the field the Home ruler writes (H-04). Out-of-range stored
+numbers (e.g. an imported 999-minute focus duration) are clamped to the nearest wheel option
+by `SettingsFormatting.nearest` for display and selection, and are only rewritten when the
+user actually picks a value. `AppSettings.focusMinutes` stays the documented fallback default
+and is not written by the Focus Duration row.
+
 `DefaultCategories.seedIfNeeded(in:settings:)` inserts Tilawah, Hafalan, Murajaah, and Tafsir
 (V-03 colours; SF Symbols `book`, `brain.head.profile`, `arrow.triangle.2.circlepath`,
 `lightbulb`; `sortOrder` 0–3; 25 min) on first launch and sets `didSeedCategories`. The flag,
@@ -291,9 +300,10 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   (V-08) when used outside the pager; inside `PagerCanvas` the pager's shared backdrop shows
   through (`pagerDrawsBackdrop`). It carries a solid `pill` `CircleIconButton` back arrow
   ("Back to Home", H-06), an optional trailing `accessory` on the back-arrow row, the
-  `Typography.screenTitle` title with a short subtitle, and a scrolling content column with
-  safe-area padding. `SettingsPage` still uses it with a "coming soon" solid card until #20.
-  Summary and Calendar own their pinned headers (`pinnedHeader`) and scroll directly. The Home scene is
+  `Typography.screenTitle` title with a `Typography.bodyEmphasis` `inkSoft` supporting line
+  (the Settings quote), and a scrolling content column with safe-area padding. `SettingsPage`
+  is its only production user since #20 (`Welcome ^_^` header and quote). Summary and
+  Calendar own their pinned headers (`pinnedHeader`) and scroll directly. The Home scene is
   paused while any non-home page is showing (`setActive(false)`).
 - **Summary** (`SummaryPage`, `SummaryComponents`, `SummaryFocusChart`, `SummaryDetailView` +
   `SummaryTotalsDetailView` / `SummaryPomodoroDetailView` / `SummaryDistributionDetailView` /
@@ -368,6 +378,48 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   store for previews. Labels match the references (`Total Pomodoros`, `Total Focus`,
   `Abandoned`, `All Tags`, `Show All`); the reference `BETA` pill and `FocusPomo PLUS / Try
   Free` paywall banner are intentionally omitted.
+- **Settings** (`SettingsPage`, `SettingsFormatting`, `SettingsComponents`, `CategoriesView`,
+  `CategoryEditorView`; #20, H-02, H-07, restyled Jan 2, 2027 to the owner's FocusPomo
+  Settings references — tablet screenshots plus the phone top — in a hybrid scope chosen by
+  the owner) — revealed by swiping right from Home (H-05) and laid out with
+  `PagerPageScaffold`: `Welcome ^_^` title, the reference quote as subtitle, and grouped
+  sections (`SettingsSection` = muted bold header aligned with the row titles + `SettingsCard`,
+  a `CardPanel(style: .grouped)` with 20 pt inner horizontal inset and no dividers; rows are
+  `SettingsLinkRow`/`SettingsRow` with title, supporting line, muted `SettingsValueLabel`, and
+  chevron). Sections in order: **Pomodoro Technique** (`Focus Duration` editing the selected
+  category's `focusMinutes` with the category named in the subtitle and disabled when no
+  active category exists; `Pomodoro Cycle` `4`; `Short Break` `5min`; `Long Break` `20min`;
+  the reference descriptions kept verbatim); **Categories** (`Manage Categories`, value =
+  active count, opens `CategoriesView` in a `fullScreenCover`); **Tomatoes Setting**
+  (`Display Tomatoes`, value = `Today` / `This week` / `This month`, H-02); **App Blocker**
+  (non-interactive row, `Coming soon`, placeholder for M4-3 #24); **About** (app name,
+  tagline, `Version` read from the bundle, e.g. `1.0 (1)`). The reference paywall banner,
+  `PLUS`/`NEW` badges, and rows without a FocusNgaji feature (Get Support, Notifications,
+  Sync, Date & Time, Language, Apple Health, Support Us) are intentionally omitted. Every
+  duration/cycle/range row opens `SettingsOptionSheet` — a 420 pt sheet with a wheel
+  `Picker` and a solid primary `Done` button — live-bound to `@AppStorage` or the category
+  model so the row behind it updates while scrolling. `SettingsFormatting` (Foundation-only)
+  owns the reference copy, option lists (focus 5–180 step 5 with `0` kept as `Stopwatch`,
+  short break 1–30, long break 5–60 step 5, cycle 1–12), labels (`25min`, `4`, `Today`),
+  nearest-option clamping, version formatting, category-name validation (trimmed, non-empty,
+  ≤24 characters, unique case-insensitively), and `nextSortOrder`.
+  - `CategoriesView` lists active categories (colour dot, name, duration, chevron), an
+    Archived section with a note that archived categories stay out of Home/new entries while
+    their sessions remain in calendar and summary, empty states, and an expanding tonal
+    `Add Category` pill. Rows and the pill open `CategoryEditorView` in a
+    `fullScreenCover(item:)`.
+  - `CategoryEditorView` edits local state until Save: name field (solid `surface` field with
+    inline `SettingsInlineError`, matching `ManualEntryView`), colour (four ringed V-03
+    preset swatches plus a `ColorPicker` that stores an opaque `#RRGGBB` via
+    `HexColor(uiColor:)`), and the per-category Focus Duration wheel. Saving a new category
+    appends it at `nextSortOrder`; editing writes name, colour, and normalised duration
+    (stopwatch `0` preserved). Existing categories can be archived/unarchived, and deleted
+    behind a confirmation dialog that explains sessions remain as "Uncategorised" — only the
+    category row is removed, sessions keep their `categoryID`, and the Home selection is
+    cleared when it pointed at the deleted category. Home and Settings fall back to the first
+    active category, so archiving or deleting the last active category leaves Start disabled
+    until a category is added. Break and cycle values persist to `AppSettings` for the break
+    flow (#10), which is not wired yet.
 - **Weekly calendar** (`CalendarPage`, `DayTimelineView`, `DayBlockLayout`,
   `SessionDetailView`, `ManualEntryView`, `CalendarFormatting`; #17, #18, T-05, T-06) —
   `WeekTimeline` builds the week containing a date with the locale's week start: seven
@@ -429,7 +481,10 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   `CategoryChip`, `SegmentedPill`, `MetricTile` (segmented value: large numerals with small
   unit suffixes, plus a `value:unit:` convenience), `SectionHeader` (title and optional
   subtitle), `CardPanel`, `SettingsRow`, `TomatoGlyph` (asset-backed good/bad tomato at any
-  diameter).
+  diameter). Settings building blocks live in `Settings/SettingsComponents.swift`:
+  `SettingsSection` / `SettingsCard`, `SettingsLinkRow` with `SettingsRowButtonStyle` (solid
+  `pill` press highlight, disabled dim), `SettingsValueLabel`, `SettingsInlineError`, and
+  `SettingsOptionSheet`.
 - Tomato artwork (`DesignSystem/Components/TomatoGlyph.swift`, `TomatoArt`): only two kinds —
   good = smiling `tomato`, bad = sad `tomato-failed-2`, both from the app asset catalog; used
   by the summary Totals and Pomodoro Details metrics, the decorative pile, the Pomodoro
@@ -459,6 +514,16 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   decreases and "No change". Tomato metrics and the decorative pile use the good/bad
   artwork, never category colours. Detail pages reuse the same solid cards and draw flat
   `canvas` under a pinned `chevron.left` header.
+- Settings (`SettingsPage`, `CategoriesView`, `CategoryEditorView`, `Settings/`): `Welcome ^_^`
+  title and quote, muted `cardTitle` section headers in `inkSoft`, grouped `groupFill` cards
+  with `ink` row titles, `inkSoft` descriptions and values, `inkSoft` chevrons, and no
+  dividers. Controls stay solid: `pill` back circle, `pill` pressed-row highlight, `surface`
+  name field with a `line`/`tomato` border, expanding tonal/outline `PillButton`s and a solid
+  `button` capsule Save. Category colours appear only as dots and swatch fills, never behind
+  text (V-05), and the swatch selection ring uses `ink`. `SettingsOptionSheet` sits on flat
+  `canvas` with a solid primary `Done` button. `CategoriesView` and `CategoryEditorView` are
+  `fullScreenCover` pages with the same pinned `chevron.left` header as the summary details
+  ("Back to Settings" / "Back to Categories").
 - Weekly calendar (`CalendarPage`, `DayTimelineView`, `Calendar/`): scrolling content under a
   pinned header, solid `pill` day pills with a `tomato`-filled joined pill for the 2-day
   range, and category-tinted solid timeline blocks with white category names and dark
@@ -501,8 +566,11 @@ state transition is unit-testable (`FocusSessionControllerTests`).
   accessibility labels, empty states), tomato artwork names and asset loading, timeline
   builder, week timeline (boundaries, clipping across midnight, DST weeks, titles), day-block
   lanes, calendar formatting, compact durations, streak, manual entries and their validation,
-  the `WeekSession(session:)` bridge — plus persistence: model defaults and round-trips,
-  `AppSettings` defaults/fallbacks, and idempotent category seeding. Each persistence test
+  the `WeekSession(session:)` bridge, and settings formatting/validation (reference copy,
+  option lists, nearest-option clamping, `25min`/`Stopwatch`/pile-range labels, version
+  formatting, category-name rules, next sort order) — plus persistence: model defaults and
+  round-trips, `AppSettings` defaults/fallbacks, idempotent category seeding, and settings
+  category edits (append order, archiving, safe delete keeping sessions). Each persistence test
   gets a fresh in-memory `ModelContainer` and an isolated `UserDefaults` suite
   (`TestSupport.swift`). The session engine is tested the same way with a fake
   `AlarmScheduling`, a hand-moved clock, and an isolated defaults suite: start, stop,

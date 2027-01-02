@@ -53,6 +53,28 @@ struct HexColor: Hashable, Sendable {
         }
     }
 
+    /// Creates a colour from a UIKit colour, resolved in the light appearance
+    /// so dynamic system colours become concrete sRGB values (used by the
+    /// category editor's `ColorPicker` to store a `#RRGGBB` hex string).
+    init?(uiColor: UIColor) {
+        let resolved = uiColor.resolvedColor(
+            with: UITraitCollection(userInterfaceStyle: .light)
+        )
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return nil
+        }
+        self.init(
+            red: Double(red),
+            green: Double(green),
+            blue: Double(blue),
+            alpha: Double(alpha)
+        )
+    }
+
     /// `#RRGGBB` when opaque, `#RRGGBBAA` when translucent.
     var hexString: String {
         func byte(_ component: Double) -> Int {
