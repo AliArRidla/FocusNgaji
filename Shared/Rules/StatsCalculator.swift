@@ -41,8 +41,15 @@ struct StatsSummary: Equatable, Sendable {
     var badTomatoes: Int = 0
     /// Focused seconds keyed by `FocusCategory.id`.
     var secondsByCategory: [UUID: Int] = [:]
+    /// Counted sessions keyed by `FocusCategory.id`.
+    var sessionsByCategory: [UUID: Int] = [:]
+    /// Good tomatoes keyed by `FocusCategory.id` (T-01; the Focus Distribution
+    /// row in the summary shows them per category).
+    var goodByCategory: [UUID: Int] = [:]
+    /// Bad tomatoes keyed by `FocusCategory.id` (T-02).
+    var badByCategory: [UUID: Int] = [:]
 
-    /// Good plus bad tomatoes. Tomatoes are never split by category.
+    /// Good plus bad tomatoes.
     var totalTomatoes: Int { goodTomatoes + badTomatoes }
 }
 
@@ -75,6 +82,16 @@ enum StatsCalculator {
         calendar: Calendar = .current
     ) -> StatsSummary {
         aggregate(countingSessions(in: sessions), period: period, start: periodStart(period, for: date, calendar: calendar), calendar: calendar)
+    }
+
+    /// Lifetime aggregates over every finished session, regardless of date.
+    /// Used by the Totals detail page.
+    static func allTimeSummary(in sessions: [FocusSession]) -> StatsSummary {
+        var summary = StatsSummary()
+        for session in countingSessions(in: sessions) {
+            add(session, to: &summary)
+        }
+        return summary
     }
 
     /// One bucket per period from `from` to `to`, oldest first, so a chart can
@@ -143,21 +160,29 @@ enum StatsCalculator {
             // logged, so a manual entry lands on the day it describes.
             let timestamp = session.completedDate ?? session.startDate
             guard timestamp >= start, timestamp < end else { continue }
-
-            let seconds = max(0, session.elapsedSeconds)
-            summary.sessionCount += 1
-            summary.focusedSeconds += seconds
-            summary.secondsByCategory[session.categoryID, default: 0] += seconds
-
-            switch TomatoRules.outcome(for: session) {
-            case .good:
-                summary.goodTomatoes += 1
-            case .bad:
-                summary.badTomatoes += 1
-            case .none:
-                break
-            }
+            add(session, to: &summary)
         }
         return summary
+    }
+
+    /// Adds one finished session to a summary (shared by period and all-time
+    /// aggregation so both count exactly the same way).
+    private static func add(_ session: FocusSession, to summary: inout StatsSummary) {
+        let seconds = max(0, session.elapsedSeconds)
+        summary.sessionCount += 1
+        summary.focusedSeconds += seconds
+        summary.secondsByCategory[session.categoryID, default: 0] += seconds
+        summary.sessionsByCategory[session.categoryID, default: 0] += 1
+
+        switch TomatoRules.outcome(for: session) {
+        case .good:
+            summary.goodTomatoes += 1
+            summary.goodByCategory[session.categoryID, default: 0] += 1
+        case .bad:
+            summary.badTomatoes += 1
+            summary.badByCategory[session.categoryID, default: 0] += 1
+        case .none:
+            break
+        }
     }
 }
