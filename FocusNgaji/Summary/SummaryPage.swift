@@ -2,24 +2,31 @@
 //  SummaryPage.swift
 //  FocusNgaji
 //
-//  Summary page, revealed by swiping up from Home (H-05, #19, T-04): a pinned
-//  Liquid Glass header with the back arrow (H-06), a Day / Week / Month / Year
-//  menu, an All categories filter, the "Summary" title and a date line with
-//  previous/next period chevrons. Below it scrolls:
+//  Summary page, revealed by swiping up from Home (H-05, #19, T-04),
+//  restyled Jan 2, 2027 to match the owner's summary references 1:1:
 //
-//  1. Total tomatoes and total focus for the period.
-//  2. Tomato details: good and bad tomatoes with deltas against the previous
-//     period, plus a decorative pile of the good/bad artwork. There are only
-//     two tomato kinds and they are never split by category (T-01, T-02).
-//  3. Gentle streak: consecutive days with at least one completed session,
-//     counting every category, with non-punitive copy.
-//  4. Focus distribution: period focus and daily/7-day average with deltas, a
-//     stacked Swift Charts trend in category colours, and one row per
-//     category with its share and duration (no per-category tomatoes).
+//  - Pinned header row only: the back circle (`chevron.up`, H-06), the
+//    "Day" period pill, and the "All Tags" filter pill. The "Summary" title
+//    and date line scroll with the content (no "BETA" pill, no paywall).
+//  - Totals card: "Total Pomodoros" beside "Total Focus".
+//  - Pomodoro Details: "Today's Pomos" beside "Abandoned" with count deltas
+//    against the previous period, over the decorative good/bad tomato pile.
+//    There are only two tomato kinds, good and bad, never tinted by category
+//    (T-01, T-02).
+//  - Focus Distribution: "Today's Focus" beside "7-Day Avg" (percentage
+//    deltas), then one row per category with its share bar, compact
+//    duration, and per-category good/bad tomato counts.
+//  - Focus Hours: the same metric header over the hourly/bucket stacked bar
+//    chart, followed by the full-width "Show All" pill.
+//  - Gentle Streak: consecutive days with at least one completed session in
+//    any category, with non-punitive copy.
 //
-//  The page paints the flat `canvas` itself only when used outside the pager
-//  (`pagerDrawsBackdrop` is false, e.g. previews); inside `PagerCanvas` the
-//  pager's shared backdrop shows through (V-08).
+//  Every card is a button that opens its own full-screen detail page through
+//  `SummaryDetailRoute`; "Show All" opens the Focus Hours detail. Surfaces
+//  are solid fills on the flat `canvas` (V-08, V-10 revised). The page paints
+//  the canvas itself only when used outside the pager (`pagerDrawsBackdrop`
+//  is false, e.g. previews); inside `PagerCanvas` the pager's shared backdrop
+//  shows through.
 //
 
 import SwiftData
@@ -38,6 +45,7 @@ struct SummaryPage: View {
     @State private var period: StatsPeriod = .day
     @State private var anchorDate = Date()
     @State private var filterCategoryID: UUID?
+    @State private var detailRoute: SummaryDetailRoute?
 
     var body: some View {
         let now = Date()
@@ -57,85 +65,53 @@ struct SummaryPage: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 22) {
+                    titleBlock(snapshot, now: now)
                     totalsCard(snapshot)
-                    tomatoDetailsSection(snapshot)
-                    streakSection(snapshot)
+                    pomodoroDetailsSection(snapshot)
                     distributionSection(snapshot)
+                    hoursSection(snapshot)
+                    streakSection(snapshot)
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 2)
-                .padding(.bottom, 32)
+                .padding(.top, 4)
+                .padding(.bottom, 40)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .glassHeader {
-                header(snapshot, now: now)
+            .pinnedHeader {
+                topControls
             }
         }
         .accessibilityAction(.escape, onBack)
+        .fullScreenCover(item: $detailRoute) { route in
+            SummaryDetailView(
+                route: route,
+                period: period,
+                anchorDate: anchorDate,
+                filterCategoryID: filterCategoryID
+            )
+        }
     }
 
-    // MARK: - Header
+    // MARK: - Pinned header row
 
-    private func header(_ snapshot: SummarySnapshot, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                CircleIconButton(
-                    systemImage: "chevron.up",
-                    accessibilityLabel: "Back to Home",
-                    action: onBack
-                )
+    private var topControls: some View {
+        HStack(spacing: 10) {
+            CircleIconButton(
+                systemImage: "chevron.up",
+                accessibilityLabel: "Back to Home",
+                action: onBack
+            )
 
-                Spacer(minLength: 8)
+            Spacer(minLength: 8)
 
-                periodMenu
-                filterMenu
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Summary")
-                    .font(Typography.screenTitle)
-                    .foregroundStyle(Palette.ink.color)
-                    .accessibilityAddTraits(.isHeader)
-
-                HStack(spacing: 4) {
-                    Text(SummaryFormatting.subtitle(
-                        period: period,
-                        periodStart: snapshot.periodStart,
-                        now: now,
-                        calendar: calendar,
-                        locale: locale
-                    ))
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(Palette.inkSoft.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                    stepButton(
-                        systemImage: "chevron.left",
-                        accessibilityLabel: "Previous \(SummaryFormatting.periodTitle(period).lowercased())",
-                        isEnabled: true
-                    ) {
-                        shiftPeriod(by: -1)
-                    }
-
-                    stepButton(
-                        systemImage: "chevron.right",
-                        accessibilityLabel: "Next \(SummaryFormatting.periodTitle(period).lowercased())",
-                        isEnabled: snapshot.canGoForward
-                    ) {
-                        shiftPeriod(by: 1)
-                    }
-
-                    Spacer(minLength: 0)
-                }
-            }
-            .padding(.leading, 4)
+            periodMenu
+            filterMenu
         }
         .padding(.horizontal, 24)
-        .padding(.top, 14)
-        .padding(.bottom, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
     }
 
     private var periodMenu: some View {
@@ -159,7 +135,7 @@ struct SummaryPage: View {
     private var filterMenu: some View {
         Menu {
             Picker("Category", selection: $filterCategoryID) {
-                Text("All categories").tag(UUID?.none)
+                Text(SummaryFormatting.allTagsTitle).tag(UUID?.none)
                 ForEach(categories) { category in
                     Text(category.name).tag(Optional(category.id))
                 }
@@ -171,10 +147,10 @@ struct SummaryPage: View {
                 }
             }
         } label: {
-            pillLabel(title: selectedCategoryName ?? "All categories")
+            pillLabel(title: selectedCategoryName ?? SummaryFormatting.allTagsTitle)
         }
         .accessibilityLabel(Text("Category filter"))
-        .accessibilityValue(Text(selectedCategoryName ?? "All categories"))
+        .accessibilityValue(Text(selectedCategoryName ?? SummaryFormatting.allTagsTitle))
     }
 
     private func pillLabel(title: String) -> some View {
@@ -190,8 +166,52 @@ struct SummaryPage: View {
         .foregroundStyle(Palette.ink.color)
         .padding(.horizontal, 14)
         .frame(height: 40)
-        .liquidGlass(in: Capsule(), interactive: true)
+        .solidFill(in: Capsule(), fill: Palette.pill.color)
         .contentShape(Capsule())
+    }
+
+    // MARK: - Scrolling title block
+
+    private func titleBlock(_ snapshot: SummarySnapshot, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Summary")
+                .font(Typography.screenTitle)
+                .foregroundStyle(Palette.ink.color)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 2) {
+                Text(SummaryFormatting.subtitle(
+                    period: period,
+                    periodStart: snapshot.periodStart,
+                    now: now,
+                    calendar: calendar,
+                    locale: locale
+                ))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(Palette.inkSoft.color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+                stepButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: "Previous \(SummaryFormatting.periodTitle(period).lowercased())",
+                    isEnabled: true
+                ) {
+                    shiftPeriod(by: -1)
+                }
+
+                stepButton(
+                    systemImage: "chevron.right",
+                    accessibilityLabel: "Next \(SummaryFormatting.periodTitle(period).lowercased())",
+                    isEnabled: snapshot.canGoForward
+                ) {
+                    shiftPeriod(by: 1)
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.leading, 2)
     }
 
     private func stepButton(
@@ -202,11 +222,11 @@ struct SummaryPage: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Palette.ink.color)
                 .frame(width: 28, height: 28)
-                .liquidGlass(in: Circle(), interactive: true)
-                .frame(width: 44, height: 44)
+                .solidFill(in: Circle(), fill: Palette.pill.color)
+                .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -232,86 +252,138 @@ struct SummaryPage: View {
     // MARK: - Totals card
 
     private func totalsCard(_ snapshot: SummarySnapshot) -> some View {
-        let focus = SummaryFormatting.metricParts(forSeconds: snapshot.summary.focusedSeconds)
-        return CardPanel(padding: 22) {
-            HStack(alignment: .top, spacing: 16) {
-                MetricTile("Total tomatoes", value: "\(snapshot.summary.totalTomatoes)") {
-                    TomatoGlyph(outcome: .good, diameter: 24)
-                }
-
-                divider(height: 48)
-
-                MetricTile("Total focus", value: focus.value, unit: focus.unit)
-            }
+        SummaryCardButton(hint: "Opens totals details") {
+            detailRoute = .totals
+        } content: {
+            SummaryTotalsMetrics(summary: snapshot.summary, period: period)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
         }
     }
 
-    // MARK: - Tomato details
+    // MARK: - Pomodoro Details
 
-    private func tomatoDetailsSection(_ snapshot: SummarySnapshot) -> some View {
+    private func pomodoroDetailsSection(_ snapshot: SummarySnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Tomato details")
+            SectionHeader(SummaryFormatting.pomodoroDetailsTitle)
 
-            CardPanel(padding: 0) {
+            SummaryCardButton(hint: "Opens pomodoro details") {
+                detailRoute = .pomodoros
+            } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            MetricTile("Good tomatoes", value: "\(snapshot.summary.goodTomatoes)") {
-                                TomatoGlyph(outcome: .good, diameter: 24)
-                            }
-                            SummaryDeltaBadge(
-                                change: .count(from: snapshot.previous.goodTomatoes, to: snapshot.summary.goodTomatoes),
-                                isPercent: false,
-                                period: period
-                            )
-                        }
+                    SummaryPomodoroMetrics(snapshot: snapshot)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 22)
 
-                        divider(height: 62)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            MetricTile("Bad tomatoes", value: "\(snapshot.summary.badTomatoes)") {
-                                TomatoGlyph(outcome: .bad, diameter: 24)
-                            }
-                            SummaryDeltaBadge(
-                                change: .count(from: snapshot.previous.badTomatoes, to: snapshot.summary.badTomatoes),
-                                isPercent: false,
-                                period: period
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 22)
-
-                    SummaryTomatoPile(height: 104)
+                    SummaryTomatoPile(height: 106)
                 }
             }
         }
     }
 
-    // MARK: - Gentle streak
+    // MARK: - Focus Distribution
+
+    private func distributionSection(_ snapshot: SummarySnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(SummaryFormatting.focusDistributionTitle)
+
+            SummaryCardButton(hint: "Opens focus distribution details") {
+                detailRoute = .distribution
+            } content: {
+                VStack(alignment: .leading, spacing: 18) {
+                    SummaryMetricsHeader(snapshot: snapshot)
+
+                    if snapshot.hasFocus {
+                        VStack(spacing: 14) {
+                            ForEach(snapshot.categories) { row in
+                                SummaryCategoryRow(row: row)
+                            }
+                        }
+                    } else {
+                        SummaryEmptyState(
+                            systemImage: "chart.bar.xaxis",
+                            message: SummaryFormatting.emptyFocusMessage(
+                                selectedCategoryName: selectedCategoryName,
+                                period: period
+                            )
+                        )
+                    }
+                }
+                .padding(22)
+            }
+        }
+    }
+
+    // MARK: - Focus Hours
+
+    private func hoursSection(_ snapshot: SummarySnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(SummaryFormatting.focusHoursTitle)
+
+            SummaryCardButton(hint: "Opens focus hours details") {
+                detailRoute = .hours
+            } content: {
+                VStack(alignment: .leading, spacing: 18) {
+                    SummaryMetricsHeader(snapshot: snapshot)
+
+                    if snapshot.hasFocus {
+                        SummaryFocusChart(
+                            points: snapshot.chartPoints,
+                            buckets: snapshot.chartBuckets,
+                            categories: snapshot.categories,
+                            period: period
+                        )
+                    } else {
+                        SummaryEmptyState(
+                            systemImage: "chart.bar.xaxis",
+                            message: SummaryFormatting.emptyFocusMessage(
+                                selectedCategoryName: selectedCategoryName,
+                                period: period
+                            )
+                        )
+                    }
+                }
+                .padding(22)
+            }
+
+            PillButton(SummaryFormatting.showAllTitle, expands: true) {
+                detailRoute = .hours
+            }
+        }
+    }
+
+    // MARK: - Gentle Streak
 
     private func streakSection(_ snapshot: SummarySnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(
-                "Gentle streak",
-                subtitle: "Days with at least one completed session, in any category."
-            )
+            SectionHeader(SummaryFormatting.gentleStreakTitle)
 
-            CardPanel(padding: 22) {
+            SummaryCardButton(hint: "Opens gentle streak details") {
+                detailRoute = .streak
+            } content: {
                 HStack(alignment: .top, spacing: 14) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: 19, weight: .bold))
                         .foregroundStyle(Palette.tomato.color)
                         .frame(width: 46, height: 46)
-                        .liquidGlass(in: Circle())
+                        .solidFill(in: Circle(), fill: Palette.pill.color)
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 6) {
                         MetricTile(
-                            "Gentle streak",
-                            value: SummaryFormatting.streakValue(snapshot.streak),
-                            unit: SummaryFormatting.streakUnit(snapshot.streak)
+                            "Current Streak",
+                            segments: [
+                                MetricSegment(
+                                    text: SummaryFormatting.streakValue(snapshot.streak),
+                                    isUnit: false
+                                ),
+                                MetricSegment(
+                                    text: SummaryFormatting.streakUnit(snapshot.streak),
+                                    isUnit: true
+                                ),
+                            ]
                         )
+
                         Text(SummaryFormatting.streakMessage(
                             streak: snapshot.streak,
                             countsToday: snapshot.countsToday
@@ -321,119 +393,12 @@ struct SummaryPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .padding(22)
             }
         }
-    }
-
-    // MARK: - Focus distribution
-
-    private func distributionSection(_ snapshot: SummarySnapshot) -> some View {
-        let focus = SummaryFormatting.metricParts(forSeconds: snapshot.summary.focusedSeconds)
-        let average = SummaryFormatting.metricParts(forSeconds: snapshot.averageSeconds)
-
-        return VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Focus distribution")
-
-            CardPanel(padding: 22) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            MetricTile(
-                                SummaryFormatting.focusTileTitle(
-                                    period: period,
-                                    isCurrentPeriod: snapshot.isCurrentPeriod
-                                ),
-                                value: focus.value,
-                                unit: focus.unit
-                            )
-                            SummaryDeltaBadge(
-                                change: .percent(
-                                    from: snapshot.previous.focusedSeconds,
-                                    to: snapshot.summary.focusedSeconds
-                                ),
-                                isPercent: true,
-                                period: period
-                            )
-                        }
-
-                        divider(height: 62)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            MetricTile(
-                                SummaryFormatting.averageTileTitle(period),
-                                value: average.value,
-                                unit: average.unit
-                            )
-                            SummaryDeltaBadge(
-                                change: .percent(
-                                    from: snapshot.previousAverageSeconds,
-                                    to: snapshot.averageSeconds
-                                ),
-                                isPercent: true,
-                                period: period
-                            )
-                        }
-                    }
-
-                    if snapshot.hasFocus {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(SummaryFormatting.chartCaption(period))
-                                .font(Typography.captionEmphasis)
-                                .foregroundStyle(Palette.inkSoft.color)
-
-                            SummaryTrendChart(
-                                points: snapshot.chartPoints,
-                                buckets: snapshot.chartBuckets,
-                                categories: snapshot.categories,
-                                period: period
-                            )
-                        }
-
-                        VStack(spacing: 14) {
-                            ForEach(snapshot.categories) { row in
-                                SummaryCategoryRow(row: row)
-                            }
-                        }
-                    } else {
-                        emptyDistributionState
-                    }
-                }
-            }
-        }
-    }
-
-    private var emptyDistributionState: some View {
-        let periodWord = SummaryFormatting.periodTitle(period).lowercased()
-        let text: String
-        if let selectedCategoryName {
-            text = "No \(selectedCategoryName) focus yet for this \(periodWord)."
-        } else {
-            text = "No focus yet for this \(periodWord). Finish a session or add a manual entry from the calendar."
-        }
-
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "chart.bar.xaxis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.inkSoft.color)
-                .accessibilityHidden(true)
-
-            Text(text)
-                .font(Typography.caption)
-                .foregroundStyle(Palette.inkSoft.color)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Helpers
-
-    private func divider(height: CGFloat) -> some View {
-        Rectangle()
-            .fill(Palette.line.color)
-            .frame(width: 1, height: height)
-            .accessibilityHidden(true)
-    }
 
     private var selectedCategoryName: String? {
         guard let filterCategoryID else { return nil }
@@ -452,95 +417,5 @@ struct SummaryPage: View {
     SummaryPage(onBack: {})
         .modelContainer(SummaryPreviewData.container())
         .preferredColorScheme(.dark)
-}
-
-private enum SummaryPreviewData {
-    @MainActor
-    static func container() -> ModelContainer {
-        let configuration = ModelConfiguration(UUID().uuidString, isStoredInMemoryOnly: true)
-        let container: ModelContainer
-        do {
-            container = try ModelContainer(
-                for: FocusCategory.self, FocusSession.self,
-                configurations: configuration
-            )
-        } catch {
-            fatalError("Preview container failed: \(error)")
-        }
-
-        let context = container.mainContext
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-
-        let tilawah = FocusCategory(name: "Tilawah", colorHex: "#EE7D2B", systemImage: "book", sortOrder: 0)
-        let hafalan = FocusCategory(name: "Hafalan", colorHex: "#7C9A6E", systemImage: "brain.head.profile", sortOrder: 1)
-        let murajaah = FocusCategory(name: "Murajaah", colorHex: "#6F7FB0", systemImage: "arrow.triangle.2.circlepath", sortOrder: 2)
-        let tafsir = FocusCategory(name: "Tafsir", colorHex: "#C9A45C", systemImage: "lightbulb", sortOrder: 3)
-        context.insert(tilawah)
-        context.insert(hafalan)
-        context.insert(murajaah)
-        context.insert(tafsir)
-
-        func at(_ offset: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-            let day = calendar.date(byAdding: .day, value: offset, to: today) ?? today
-            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
-        }
-
-        func completed(_ category: FocusCategory, _ offset: Int, _ hour: Int, _ minutes: Int) -> FocusSession {
-            let start = at(offset, hour)
-            let end = start.addingTimeInterval(TimeInterval(minutes * 60))
-            return FocusSession(
-                categoryID: category.id,
-                startDate: start,
-                endDate: end,
-                plannedMinutes: minutes,
-                status: .completed,
-                stopReason: .timeUp,
-                completedDate: end,
-                elapsedSeconds: minutes * 60,
-                tomatoSpawned: true
-            )
-        }
-
-        func stopped(_ category: FocusCategory, _ offset: Int, _ hour: Int, _ minutes: Int) -> FocusSession {
-            let start = at(offset, hour)
-            return FocusSession(
-                categoryID: category.id,
-                startDate: start,
-                endDate: start.addingTimeInterval(25 * 60),
-                plannedMinutes: 25,
-                status: .stopped,
-                stopReason: .userStopped,
-                completedDate: start.addingTimeInterval(TimeInterval(minutes * 60)),
-                elapsedSeconds: minutes * 60,
-                tomatoSpawned: true
-            )
-        }
-
-        // Today: a varied day with a few good tomatoes and one bad tomato.
-        context.insert(completed(tilawah, 0, 7, 25))
-        context.insert(completed(tilawah, 0, 9, 25))
-        context.insert(completed(hafalan, 0, 11, 25))
-        context.insert(completed(tilawah, 0, 14, 25))
-        context.insert(stopped(tafsir, 0, 15, 12))
-        context.insert(completed(tafsir, 0, 16, 30))
-        context.insert(completed(murajaah, 0, 19, 40))
-
-        // Earlier days: a five-day streak and a calmer previous week.
-        context.insert(completed(tilawah, -1, 9, 25))
-        context.insert(completed(hafalan, -1, 17, 25))
-        context.insert(completed(tilawah, -2, 8, 25))
-        context.insert(completed(murajaah, -2, 20, 25))
-        context.insert(completed(hafalan, -3, 9, 25))
-        context.insert(completed(tilawah, -4, 10, 25))
-        context.insert(completed(tafsir, -5, 16, 25))
-        context.insert(stopped(hafalan, -5, 18, 10))
-        context.insert(completed(tilawah, -8, 9, 25))
-        context.insert(completed(tilawah, -9, 9, 25))
-        context.insert(completed(murajaah, -10, 20, 25))
-
-        try? context.save()
-        return container
-    }
 }
 #endif
