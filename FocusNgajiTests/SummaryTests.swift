@@ -3,9 +3,11 @@
 //  FocusNgajiTests
 //
 //  Covers the summary page rules (#19, DECISIONS.md T-04; ARCHITECTURE.md §4):
-//  good/bad tomato counts in `StatsCalculator`, the `SummaryCalculator`
-//  snapshot (rows, shares, deltas, averages, chart buckets/points, gentle
-//  streak, navigation), `SummaryFormatting` copy, and the tomato artwork map.
+//  good/bad tomato counts in `StatsCalculator` (overall and per category),
+//  the `SummaryCalculator` snapshot (rows, per-category tomatoes, shares,
+//  deltas, averages, hourly/bucket chart data, session list, recent streak
+//  activity, gentle streak, navigation), `SummaryFormatting` reference labels
+//  and copy, the summary-only text helpers, and the tomato artwork map.
 //
 //  All dates go through the fixed UTC calendar from `makeRuleCalendar()` and
 //  an injected `now`, so expectations hold on any host and any day.
@@ -30,7 +32,7 @@ struct StatsSummaryTomatoTests {
         )!
     }
 
-    @Test func summaryCountsGoodAndBadTomatoesWithoutSplittingByCategory() {
+    @Test func summaryCountsGoodAndBadTomatoesOverallAndPerCategory() {
         let completed = makeRuleSession(
             categoryID: tilawah,
             startDate: date(9),
@@ -80,6 +82,11 @@ struct StatsSummaryTomatoTests {
         #expect(summary.goodTomatoes == 2)
         #expect(summary.badTomatoes == 1)
         #expect(summary.totalTomatoes == 3)
+        // Per-category counts feed the Focus Distribution rows; the tomato
+        // artwork itself still has only the good and bad kinds (T-01, T-02).
+        #expect(summary.goodByCategory == [tilawah: 1, hafalan: 1])
+        #expect(summary.badByCategory == [tilawah: 1])
+        #expect(summary.sessionsByCategory == [tilawah: 2, hafalan: 1, tafsir: 1])
         // Elapsed time still counts for a session that earned nothing (T-03).
         #expect(summary.secondsByCategory[tafsir] == 4 * 60)
         #expect(summary.secondsByCategory[tilawah] == 35 * 60)
@@ -123,6 +130,9 @@ struct StatsSummaryTomatoTests {
         #expect(summary.goodTomatoes == 1)
         #expect(summary.badTomatoes == 2)
         #expect(summary.totalTomatoes == 3)
+        #expect(summary.goodByCategory == [tafsir: 1])
+        #expect(summary.badByCategory == [hafalan: 1, tilawah: 1])
+        #expect(summary.sessionsByCategory == [tafsir: 1, hafalan: 1, tilawah: 1])
     }
 }
 
@@ -242,7 +252,13 @@ struct SummaryCalculatorTests {
         #expect(snapshot.categories[0].colorHex == "#EE7D2B")
         #expect(snapshot.categories.map(\.focusedSeconds) == [50 * 60, 40 * 60, 25 * 60, 10 * 60])
 
-        // Deltas against Dec 28. Rows carry no per-category tomato counts.
+        // Rows carry the period's per-category tomatoes and session counts
+        // (reference row: "3h 17m · 15 1").
+        #expect(snapshot.categories.map(\.goodTomatoes) == [2, 1, 1, 0])
+        #expect(snapshot.categories.map(\.badTomatoes) == [0, 0, 0, 1])
+        #expect(snapshot.categories.map(\.sessionCount) == [2, 1, 1, 1])
+
+        // Deltas against Dec 28.
         #expect(SummaryChange.count(from: snapshot.previous.goodTomatoes, to: snapshot.summary.goodTomatoes) == .up(2))
         #expect(SummaryChange.count(from: snapshot.previous.badTomatoes, to: snapshot.summary.badTomatoes) == .flat)
         #expect(SummaryChange.percent(from: snapshot.previous.focusedSeconds, to: snapshot.summary.focusedSeconds) == .up(108))
@@ -254,6 +270,32 @@ struct SummaryCalculatorTests {
         #expect(!snapshot.canGoForward)
         #expect(snapshot.periodStart == date(29, 0))
         #expect(snapshot.hasFocus)
+    }
+
+    @Test func allTimeSummaryAggregatesEveryFinishedSession() {
+        let sessions = [
+            completed(tilawah, at: date(1, 9, month: 12), minutes: 25),
+            completed(tilawah, at: date(29, 9), minutes: 25),
+            stopped(tafsir, at: date(29, 15), minutes: 10),
+            makeRuleSession(
+                categoryID: hafalan,
+                startDate: date(29, 17),
+                status: .running,
+                elapsedSeconds: 120
+            ),
+        ]
+
+        let all = StatsCalculator.allTimeSummary(in: sessions)
+
+        #expect(all.focusedSeconds == 60 * 60)
+        #expect(all.sessionCount == 3)
+        #expect(all.goodTomatoes == 2)
+        #expect(all.badTomatoes == 1)
+        #expect(all.goodByCategory == [tilawah: 2])
+        #expect(all.badByCategory == [tafsir: 1])
+        #expect(all.sessionsByCategory == [tilawah: 2, tafsir: 1])
+        #expect(all.secondsByCategory[hafalan] == nil)
+        #expect(StatsCalculator.allTimeSummary(in: []) == StatsSummary())
     }
 
     @Test func emptyPeriodHasNoRowsOrPointsAndUnavailableDeltas() {
@@ -305,6 +347,9 @@ struct SummaryCalculatorTests {
         #expect(snapshot.categories.first?.name == "Tilawah")
         #expect(snapshot.categories.first?.percent == 100)
         #expect(snapshot.categories.first?.share == 1)
+        #expect(snapshot.categories.first?.goodTomatoes == 2)
+        #expect(snapshot.categories.first?.badTomatoes == 0)
+        #expect(snapshot.categories.first?.sessionCount == 2)
         #expect(snapshot.chartPoints.allSatisfy { $0.categoryID == tilawah })
         #expect(snapshot.chartPoints.reduce(0) { $0 + $1.focusedSeconds } == 50 * 60)
         // The 7-day average only counts Tilawah: 50 m / 7 days.
@@ -381,6 +426,24 @@ struct SummaryCalculatorTests {
         #expect(rows.map(\.name) == ["Adab", "Hafalan", "Tilawah"])
         #expect(rows.map(\.percent) == [34, 33, 33])
         #expect(rows.allSatisfy { $0.focusedSeconds == 600 })
+        #expect(rows.allSatisfy { $0.goodTomatoes == 0 && $0.badTomatoes == 0 && $0.sessionCount == 0 })
+    }
+
+    @Test func distributionsCarryPerCategoryTomatoesAndSessionCounts() {
+        var summary = StatsSummary()
+        summary.focusedSeconds = 1_000
+        summary.secondsByCategory = [tilawah: 600, hafalan: 400]
+        summary.goodByCategory = [tilawah: 3, hafalan: 1]
+        summary.badByCategory = [tilawah: 1]
+        summary.sessionsByCategory = [tilawah: 4, hafalan: 1]
+
+        let rows = SummaryCalculator.distributions(summary: summary, categories: categories)
+
+        #expect(rows.map(\.name) == ["Tilawah", "Hafalan"])
+        #expect(rows.map(\.percent) == [60, 40])
+        #expect(rows.map(\.goodTomatoes) == [3, 1])
+        #expect(rows.map(\.badTomatoes) == [1, 0])
+        #expect(rows.map(\.sessionCount) == [4, 1])
     }
 
     @Test func unknownCategoryRowUsesFallbackNameAndColour() {
@@ -389,6 +452,8 @@ struct SummaryCalculatorTests {
         summary.focusedSeconds = 600
         summary.secondsByCategory = [unknown: 600]
         summary.goodTomatoes = 1
+        summary.goodByCategory = [unknown: 1]
+        summary.sessionsByCategory = [unknown: 1]
 
         let rows = SummaryCalculator.distributions(summary: summary, categories: categories)
 
@@ -396,6 +461,9 @@ struct SummaryCalculatorTests {
         #expect(rows[0].name == SummaryCalculator.uncategorisedName)
         #expect(rows[0].colorHex == SummaryCalculator.fallbackColorHex)
         #expect(rows[0].percent == 100)
+        #expect(rows[0].goodTomatoes == 1)
+        #expect(rows[0].badTomatoes == 0)
+        #expect(rows[0].sessionCount == 1)
     }
 
     @Test func changesClassifyCountsAndPercentages() {
@@ -494,14 +562,19 @@ struct SummaryCalculatorTests {
     // MARK: Chart buckets and points
 
     @Test func chartBucketsPartitionEachPeriod() {
+        // Day: one hourly bucket per hour (reference Focus Hours chart).
         let day = SummaryCalculator.chartBuckets(period: .day, containing: date(29, 12), calendar: calendar)
-        #expect(day.count == 8)
+        #expect(SummaryCalculator.dayChartBucketCount == 24)
+        #expect(day.count == 24)
         #expect(day.first?.start == date(29, 0))
-        #expect(day.last?.start == date(29, 21))
+        #expect(day.last?.start == date(29, 23))
         #expect(day.last?.end == date(30, 0))
-        #expect(day.map(\.index) == Array(0..<8))
+        #expect(day.map(\.index) == Array(0..<24))
+        #expect(day[5].start == date(29, 5))
+        #expect(day[5].end == date(29, 6))
         for (lhs, rhs) in zip(day, day.dropFirst()) {
             #expect(lhs.end == rhs.start)
+            #expect(lhs.start < lhs.end)
         }
 
         // Dec 30, 2026 is a Wednesday; Monday-start week begins Dec 28.
@@ -530,6 +603,7 @@ struct SummaryCalculatorTests {
         var newYork = Calendar(identifier: .gregorian)
         newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
         newYork.locale = Locale(identifier: "en_US_POSIX")
+        let locale = Locale(identifier: "en_US_POSIX")
 
         // 2026: clocks spring forward on Mar 8 (23-hour day) and fall back on
         // Nov 1 (25-hour day).
@@ -545,7 +619,18 @@ struct SummaryCalculatorTests {
             let dayStart = newYork.startOfDay(for: noon)
             let dayEnd = try #require(newYork.date(byAdding: .day, value: 1, to: dayStart))
 
-            #expect(buckets.count == 8, "month \(testCase.month)")
+            // The calendar's own hour steps are the expected boundaries.
+            var expectedStarts: [Date] = []
+            var cursor = dayStart
+            while cursor < dayEnd {
+                expectedStarts.append(cursor)
+                cursor = newYork.date(byAdding: .hour, value: 1, to: cursor)
+                    ?? cursor.addingTimeInterval(3_600)
+            }
+
+            #expect(buckets.count == testCase.hours, "month \(testCase.month)")
+            #expect(buckets.count == expectedStarts.count, "month \(testCase.month)")
+            #expect(buckets.map(\.start) == expectedStarts, "month \(testCase.month)")
             #expect(buckets.first?.start == dayStart, "month \(testCase.month)")
             #expect(buckets.last?.end == dayEnd, "month \(testCase.month)")
             #expect(buckets.allSatisfy { $0.start < $0.end }, "month \(testCase.month)")
@@ -554,8 +639,24 @@ struct SummaryCalculatorTests {
             }
             let covered = buckets.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
             #expect(covered == Double(testCase.hours * 3_600), "month \(testCase.month)")
+            #expect(buckets.map(\.index) == Array(0..<testCase.hours), "month \(testCase.month)")
+
+            // The reference's 12AM / 6AM / 12PM / 6PM ticks land on real buckets
+            // even when the day skips or repeats an hour.
+            let axisIndices = SummaryFormatting.chartAxisIndices(for: buckets, period: .day, calendar: newYork)
             #expect(
-                buckets.map { newYork.component(.hour, from: $0.start) } == [0, 3, 6, 9, 12, 15, 18, 21],
+                axisIndices.map { newYork.component(.hour, from: buckets[$0].start) } == [0, 6, 12, 18],
+                "month \(testCase.month)"
+            )
+            #expect(
+                axisIndices.map {
+                    SummaryFormatting.chartAxisLabel(
+                        for: buckets[$0],
+                        period: .day,
+                        calendar: newYork,
+                        locale: locale
+                    )
+                } == ["12AM", "6AM", "12PM", "6PM"],
                 "month \(testCase.month)"
             )
         }
@@ -564,13 +665,13 @@ struct SummaryCalculatorTests {
     @Test func chartPointsGroupByBucketAndCategoryAndSkipRunningSessions() {
         let buckets = SummaryCalculator.chartBuckets(period: .day, containing: date(29, 12), calendar: calendar)
         let sessions = [
-            // 08:10–08:35 → bucket 2 (06:00–09:00).
+            // 08:10–08:35 → bucket 8 (08:00–09:00).
             completed(tilawah, at: date(29, 8, 10), minutes: 25),
-            // 14:10–14:35 → bucket 4 (12:00–15:00).
+            // 14:10–14:35 → bucket 14 (14:00–15:00).
             completed(tilawah, at: date(29, 14, 10), minutes: 25),
             completed(hafalan, at: date(29, 14, 20), minutes: 25),
             stopped(tafsir, at: date(29, 14, 15), minutes: 10),
-            // Completes exactly at 15:00 → bucket 5 (15:00–18:00).
+            // Completes exactly at 15:00 → bucket 15 (15:00–16:00).
             makeRuleSession(
                 categoryID: hafalan,
                 startDate: date(29, 14, 50),
@@ -595,11 +696,11 @@ struct SummaryCalculatorTests {
         }
 
         #expect(points.count == 5)
-        #expect(seconds(bucket: 2, category: tilawah) == 25 * 60)
-        #expect(seconds(bucket: 4, category: tilawah) == 25 * 60)
-        #expect(seconds(bucket: 4, category: hafalan) == 25 * 60)
-        #expect(seconds(bucket: 4, category: tafsir) == 10 * 60)
-        #expect(seconds(bucket: 5, category: hafalan) == 10 * 60)
+        #expect(seconds(bucket: 8, category: tilawah) == 25 * 60)
+        #expect(seconds(bucket: 14, category: tilawah) == 25 * 60)
+        #expect(seconds(bucket: 14, category: hafalan) == 25 * 60)
+        #expect(seconds(bucket: 14, category: tafsir) == 10 * 60)
+        #expect(seconds(bucket: 15, category: hafalan) == 10 * 60)
         #expect(points.allSatisfy { $0.bucketIndex < buckets.count })
         #expect(SummaryCalculator.chartPoints(in: sessions, buckets: []).isEmpty)
     }
@@ -629,6 +730,97 @@ struct SummaryCalculatorTests {
                 "period \(period)"
             )
         }
+    }
+
+    // MARK: Session list (Pomodoro Details)
+
+    @Test func sessionListMatchesCountedSessionsNewestFirstAndRespectsFilter() {
+        let first = completed(tilawah, at: date(29, 9), minutes: 25)
+        let second = completed(tilawah, at: date(29, 14), minutes: 25)
+        let hafalanDone = completed(hafalan, at: date(29, 11), minutes: 25)
+        let abandoned = stopped(tafsir, at: date(29, 15), minutes: 10)
+        let evening = completed(murajaah, at: date(29, 19), minutes: 40)
+        let running = makeRuleSession(
+            categoryID: tilawah,
+            startDate: date(29, 20),
+            status: .running,
+            elapsedSeconds: 300
+        )
+        let previousDay = completed(tilawah, at: date(28, 9), minutes: 25)
+        // Starts on Dec 28 at 23:50 but ends and completes on Dec 29 at 00:20,
+        // so it belongs to Dec 29 like everywhere else statistics count it.
+        let acrossMidnight = completed(tilawah, at: date(28, 23, 50), minutes: 30)
+
+        let all = SummaryCalculator.sessions(
+            in: [first, second, hafalanDone, abandoned, evening, running, previousDay, acrossMidnight],
+            period: .day,
+            containing: date(29, 12),
+            calendar: calendar
+        )
+        // Newest first by completedDate ?? startDate: 19:40, 15:10, 14:25,
+        // 11:25, 09:25, 00:20.
+        #expect(all.map(\.sessionID) == [evening, abandoned, second, hafalanDone, first, acrossMidnight].map(\.sessionID))
+
+        let filtered = SummaryCalculator.sessions(
+            in: [first, second, hafalanDone, abandoned, evening, running, previousDay, acrossMidnight],
+            period: .day,
+            containing: date(29, 12),
+            filterCategoryID: tilawah,
+            calendar: calendar
+        )
+        #expect(filtered.map(\.sessionID) == [second, first, acrossMidnight].map(\.sessionID))
+
+        let empty = SummaryCalculator.sessions(
+            in: [first],
+            period: .week,
+            containing: date(6, 12, month: 12),
+            calendar: calendar
+        )
+        #expect(empty.isEmpty)
+    }
+
+    // MARK: Recent activity (Gentle Streak detail)
+
+    @Test func recentActivityMarksCompletedDaysOldestFirstEndingToday() {
+        let now = date(29, 20)
+        let sessions = [
+            completed(tilawah, at: date(29, 9), minutes: 25),      // today ✓
+            completed(hafalan, at: date(28, 9), minutes: 25),      // yesterday ✓
+            stopped(tafsir, at: date(27, 9), minutes: 10),         // bad only ✗
+            completed(murajaah, at: date(26, 9), minutes: 25),     // ✓
+            completed(tilawah, at: date(15, 9), minutes: 25),      // before the 14-day window
+        ]
+
+        let days = SummaryCalculator.recentActivity(
+            sessions: sessions,
+            endingOn: now,
+            days: 14,
+            calendar: calendar
+        )
+
+        #expect(days.count == 14)
+        #expect(days.first?.date == date(16, 0))
+        #expect(days.last?.date == date(29, 0))
+        for (lhs, rhs) in zip(days, days.dropFirst()) {
+            #expect(rhs.date > lhs.date)
+        }
+        #expect(days.map(\.id) == days.map(\.date))
+        let flags = Dictionary(
+            uniqueKeysWithValues: days.map { (calendar.component(.day, from: $0.date), $0.hasCompletedSession) }
+        )
+        #expect(flags[29] == true)
+        #expect(flags[28] == true)
+        #expect(flags[27] == false)
+        #expect(flags[26] == true)
+        #expect(flags[16] == false)
+        #expect(days.filter(\.hasCompletedSession).count == 3)
+
+        #expect(SummaryCalculator.recentActivity(
+            sessions: sessions,
+            endingOn: now,
+            days: 0,
+            calendar: calendar
+        ).isEmpty)
     }
 
     // MARK: Gentle streak
@@ -685,29 +877,68 @@ struct SummaryFormattingTests {
         )!
     }
 
+    @Test func referenceLabelsMatchTheOwnerReferences() {
+        #expect(SummaryFormatting.totalsDetailTitle == "Totals")
+        #expect(SummaryFormatting.pomodoroDetailsTitle == "Pomodoro Details")
+        #expect(SummaryFormatting.focusDistributionTitle == "Focus Distribution")
+        #expect(SummaryFormatting.focusHoursTitle == "Focus Hours")
+        #expect(SummaryFormatting.gentleStreakTitle == "Gentle Streak")
+        #expect(SummaryFormatting.totalPomodorosTitle == "Total Pomodoros")
+        #expect(SummaryFormatting.totalFocusTitle == "Total Focus")
+        #expect(SummaryFormatting.abandonedTitle == "Abandoned")
+        #expect(SummaryFormatting.allTagsTitle == "All Tags")
+        #expect(SummaryFormatting.showAllTitle == "Show All")
+
+        // The "BETA" pill and the "FocusPomo PLUS / Try Free" paywall banner
+        // from the references are intentionally left out.
+        let labels = [
+            SummaryFormatting.totalsDetailTitle,
+            SummaryFormatting.pomodoroDetailsTitle,
+            SummaryFormatting.focusDistributionTitle,
+            SummaryFormatting.focusHoursTitle,
+            SummaryFormatting.gentleStreakTitle,
+            SummaryFormatting.totalPomodorosTitle,
+            SummaryFormatting.totalFocusTitle,
+            SummaryFormatting.abandonedTitle,
+            SummaryFormatting.allTagsTitle,
+            SummaryFormatting.showAllTitle,
+        ]
+        for label in labels {
+            let upper = label.uppercased()
+            #expect(!upper.contains("BETA"))
+            #expect(!upper.contains("PLUS"))
+            #expect(!upper.contains("TRY FREE"))
+        }
+    }
+
     @Test func titlesFollowPeriodAndCurrentState() {
         #expect(SummaryFormatting.periodTitle(.day) == "Day")
         #expect(SummaryFormatting.periodTitle(.week) == "Week")
         #expect(SummaryFormatting.periodTitle(.month) == "Month")
         #expect(SummaryFormatting.periodTitle(.year) == "Year")
-        #expect(SummaryFormatting.focusTileTitle(period: .day, isCurrentPeriod: true) == "Today's focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .week, isCurrentPeriod: true) == "This week's focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .month, isCurrentPeriod: true) == "This month's focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .year, isCurrentPeriod: true) == "This year's focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .day, isCurrentPeriod: false) == "Day focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .week, isCurrentPeriod: false) == "Week focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .month, isCurrentPeriod: false) == "Month focus")
-        #expect(SummaryFormatting.focusTileTitle(period: .year, isCurrentPeriod: false) == "Year focus")
 
-        #expect(SummaryFormatting.averageTileTitle(.day) == "7-day avg")
-        #expect(SummaryFormatting.averageTileTitle(.week) == "Daily avg")
-        #expect(SummaryFormatting.averageTileTitle(.month) == "Daily avg")
-        #expect(SummaryFormatting.averageTileTitle(.year) == "Daily avg")
+        #expect(SummaryFormatting.focusTileTitle(period: .day, isCurrentPeriod: true) == "Today's Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .week, isCurrentPeriod: true) == "This Week's Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .month, isCurrentPeriod: true) == "This Month's Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .year, isCurrentPeriod: true) == "This Year's Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .day, isCurrentPeriod: false) == "Day Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .week, isCurrentPeriod: false) == "Week Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .month, isCurrentPeriod: false) == "Month Focus")
+        #expect(SummaryFormatting.focusTileTitle(period: .year, isCurrentPeriod: false) == "Year Focus")
 
-        #expect(SummaryFormatting.chartCaption(.day) == "Focus by 3-hour block")
-        #expect(SummaryFormatting.chartCaption(.week) == "Focus by day")
-        #expect(SummaryFormatting.chartCaption(.month) == "Focus by day")
-        #expect(SummaryFormatting.chartCaption(.year) == "Focus by month")
+        #expect(SummaryFormatting.averageTileTitle(.day) == "7-Day Avg")
+        #expect(SummaryFormatting.averageTileTitle(.week) == "Daily Avg")
+        #expect(SummaryFormatting.averageTileTitle(.month) == "Daily Avg")
+        #expect(SummaryFormatting.averageTileTitle(.year) == "Daily Avg")
+
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .day, isCurrentPeriod: true) == "Today's Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .week, isCurrentPeriod: true) == "This Week's Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .month, isCurrentPeriod: true) == "This Month's Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .year, isCurrentPeriod: true) == "This Year's Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .day, isCurrentPeriod: false) == "Day Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .week, isCurrentPeriod: false) == "Week Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .month, isCurrentPeriod: false) == "Month Pomos")
+        #expect(SummaryFormatting.pomodoroTileTitle(period: .year, isCurrentPeriod: false) == "Year Pomos")
     }
 
     @Test func headerSubtitleFormatsEachPeriod() {
@@ -739,20 +970,85 @@ struct SummaryFormattingTests {
         )
     }
 
-    @Test func metricPartsFormatSecondsMinutesAndHours() {
-        #expect(SummaryFormatting.metricParts(forSeconds: 0).value == "0")
-        #expect(SummaryFormatting.metricParts(forSeconds: 0).unit == "m")
-        #expect(SummaryFormatting.metricParts(forSeconds: 45).value == "45")
-        #expect(SummaryFormatting.metricParts(forSeconds: 45).unit == "s")
-        #expect(SummaryFormatting.metricParts(forSeconds: 60).value == "1")
-        #expect(SummaryFormatting.metricParts(forSeconds: 60).unit == "m")
-        #expect(SummaryFormatting.metricParts(forSeconds: 25 * 60).value == "25")
-        #expect(SummaryFormatting.metricParts(forSeconds: 25 * 60).unit == "m")
-        #expect(SummaryFormatting.metricParts(forSeconds: 90 * 60).value == "1")
-        #expect(SummaryFormatting.metricParts(forSeconds: 90 * 60).unit == "h 30 m")
-        #expect(SummaryFormatting.metricParts(forSeconds: 3 * 3_600).value == "3")
-        #expect(SummaryFormatting.metricParts(forSeconds: 3 * 3_600).unit == "h")
-        #expect(SummaryFormatting.metricParts(forSeconds: -120).value == "0")
+    @Test func detailSubtitleAppendsTheActiveCategoryFilter() {
+        let now = date(day: 29, hour: 20)
+
+        #expect(
+            SummaryFormatting.detailSubtitle(
+                period: .day,
+                periodStart: date(day: 29),
+                selectedCategoryName: nil,
+                now: now,
+                calendar: calendar,
+                locale: locale
+            ) == "Dec 29, Today"
+        )
+        #expect(
+            SummaryFormatting.detailSubtitle(
+                period: .day,
+                periodStart: date(day: 29),
+                selectedCategoryName: "Tilawah",
+                now: now,
+                calendar: calendar,
+                locale: locale
+            ) == "Dec 29, Today · Tilawah"
+        )
+    }
+
+    @Test func metricSegmentsFormatSecondsMinutesAndHours() {
+        #expect(SummaryFormatting.metricSegments(forSeconds: 0) == [
+            MetricSegment(text: "0", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 45) == [
+            MetricSegment(text: "45", isUnit: false),
+            MetricSegment(text: "s", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 60) == [
+            MetricSegment(text: "1", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 25 * 60) == [
+            MetricSegment(text: "25", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 90 * 60) == [
+            MetricSegment(text: "1", isUnit: false),
+            MetricSegment(text: "h", isUnit: true),
+            MetricSegment(text: "30", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 3 * 3_600) == [
+            MetricSegment(text: "3", isUnit: false),
+            MetricSegment(text: "h", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: 3 * 3_600 + 5 * 60) == [
+            MetricSegment(text: "3", isUnit: false),
+            MetricSegment(text: "h", isUnit: true),
+            MetricSegment(text: "5", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+        #expect(SummaryFormatting.metricSegments(forSeconds: -120) == [
+            MetricSegment(text: "0", isUnit: false),
+            MetricSegment(text: "m", isUnit: true),
+        ])
+
+        #expect(SummaryFormatting.durationText(forSeconds: 0) == "0 m")
+        #expect(SummaryFormatting.durationText(forSeconds: 25 * 60) == "25 m")
+        #expect(SummaryFormatting.durationText(forSeconds: 90 * 60) == "1 h 30 m")
+        #expect(SummaryFormatting.durationText(forSeconds: 3 * 3_600) == "3 h")
+    }
+
+    @Test func compactDurationFormatsWithoutSpaces() {
+        #expect(SummaryFormatting.compactDuration(forSeconds: 0) == "0s")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 45) == "45s")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 59) == "59s")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 60) == "1m")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 25 * 60) == "25m")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 60 * 60) == "1h")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 3 * 3_600 + 17 * 60) == "3h 17m")
+        #expect(SummaryFormatting.compactDuration(forSeconds: 3 * 3_600 + 5 * 60 + 30) == "3h 5m")
+        #expect(SummaryFormatting.compactDuration(forSeconds: -5) == "0s")
     }
 
     @Test func axisLabelsFormatDurations() {
@@ -763,28 +1059,108 @@ struct SummaryFormattingTests {
         #expect(SummaryFormatting.axisDurationLabel(minutes: -5) == "0m")
     }
 
+    @Test func axisScaleChoosesNiceTicksWithAtMostFourLabels() {
+        // A four-hour peak reads 1h / 2h / 3h / 4h like the reference chart.
+        let fourHours = SummaryFormatting.axisScale(maxMinutes: 240)
+        #expect(fourHours.topMinutes == 240)
+        #expect(fourHours.ticks == [60, 120, 180, 240])
+        #expect(fourHours.ticks.map { SummaryFormatting.axisDurationLabel(minutes: $0) } == ["1h", "2h", "3h", "4h"])
+
+        let threeHours = SummaryFormatting.axisScale(maxMinutes: 150)
+        #expect(threeHours.topMinutes == 180)
+        #expect(threeHours.ticks == [60, 120, 180])
+
+        let minutes = SummaryFormatting.axisScale(maxMinutes: 25)
+        #expect(minutes.topMinutes == 30)
+        #expect(minutes.ticks == [10, 20, 30])
+
+        let tiny = SummaryFormatting.axisScale(maxMinutes: 0)
+        #expect(tiny.topMinutes == 5)
+        #expect(tiny.ticks == [5])
+
+        // Property: ticks stay ascending, positive, at most four, and reach top.
+        for peak in stride(from: 1.0, through: 2_000.0, by: 37.0) {
+            let scale = SummaryFormatting.axisScale(maxMinutes: peak)
+            #expect(scale.ticks.count >= 1 && scale.ticks.count <= 4, "peak \(peak)")
+            #expect(scale.ticks.last == scale.topMinutes, "peak \(peak)")
+            #expect(scale.topMinutes >= peak, "peak \(peak)")
+            #expect(scale.ticks.allSatisfy { $0 > 0 }, "peak \(peak)")
+            for (lhs, rhs) in zip(scale.ticks, scale.ticks.dropFirst()) {
+                #expect(lhs < rhs, "peak \(peak)")
+            }
+        }
+    }
+
+    @Test func hourTickLabelFormatsTwelveHourClock() {
+        #expect(SummaryFormatting.hourTickLabel(hour: 0) == "12AM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 1) == "1AM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 6) == "6AM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 11) == "11AM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 12) == "12PM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 13) == "1PM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 18) == "6PM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 23) == "11PM")
+        #expect(SummaryFormatting.hourTickLabel(hour: 24) == "12AM")
+        #expect(SummaryFormatting.hourTickLabel(hour: -1) == "11PM")
+    }
+
     @Test func chartAxisLabelsAndIndicesMatchPeriod() {
         let day = SummaryCalculator.chartBuckets(period: .day, containing: date(day: 29, hour: 12), calendar: calendar)
-        #expect(SummaryFormatting.chartAxisLabel(for: day[0], period: .day, calendar: calendar, locale: locale) == "00")
-        #expect(SummaryFormatting.chartAxisLabel(for: day[4], period: .day, calendar: calendar, locale: locale) == "12")
+        #expect(day.count == 24)
+        #expect(SummaryFormatting.chartAxisLabel(for: day[0], period: .day, calendar: calendar, locale: locale) == "12AM")
+        #expect(SummaryFormatting.chartAxisLabel(for: day[6], period: .day, calendar: calendar, locale: locale) == "6AM")
+        #expect(SummaryFormatting.chartAxisLabel(for: day[12], period: .day, calendar: calendar, locale: locale) == "12PM")
+        #expect(SummaryFormatting.chartAxisLabel(for: day[18], period: .day, calendar: calendar, locale: locale) == "6PM")
+        #expect(SummaryFormatting.chartAxisIndices(for: day, period: .day, calendar: calendar) == [0, 6, 12, 18])
 
         let week = SummaryCalculator.chartBuckets(period: .week, containing: date(day: 30, hour: 12), calendar: calendar)
         #expect(SummaryFormatting.chartAxisLabel(for: week[0], period: .week, calendar: calendar, locale: locale) == "M")
         #expect(SummaryFormatting.chartAxisLabel(for: week[1], period: .week, calendar: calendar, locale: locale) == "T")
+        #expect(SummaryFormatting.chartAxisIndices(for: week, period: .week, calendar: calendar) == Array(0..<7))
 
         let month = SummaryCalculator.chartBuckets(period: .month, containing: date(day: 15), calendar: calendar)
         #expect(SummaryFormatting.chartAxisLabel(for: month[0], period: .month, calendar: calendar, locale: locale) == "1")
         #expect(SummaryFormatting.chartAxisLabel(for: month[30], period: .month, calendar: calendar, locale: locale) == "31")
+        #expect(SummaryFormatting.chartAxisIndices(for: month, period: .month, calendar: calendar) == [0, 5, 10, 15, 20, 25, 30])
 
         let year = SummaryCalculator.chartBuckets(period: .year, containing: date(day: 29), calendar: calendar)
         #expect(SummaryFormatting.chartAxisLabel(for: year[0], period: .year, calendar: calendar, locale: locale) == "J")
         #expect(SummaryFormatting.chartAxisLabel(for: year[11], period: .year, calendar: calendar, locale: locale) == "D")
+        #expect(SummaryFormatting.chartAxisIndices(for: year, period: .year, calendar: calendar) == Array(0..<12))
 
-        #expect(SummaryFormatting.chartAxisIndices(bucketCount: 8, period: .day) == Array(0..<8))
-        #expect(SummaryFormatting.chartAxisIndices(bucketCount: 7, period: .week) == Array(0..<7))
-        #expect(SummaryFormatting.chartAxisIndices(bucketCount: 12, period: .year) == Array(0..<12))
-        #expect(SummaryFormatting.chartAxisIndices(bucketCount: 31, period: .month) == [0, 5, 10, 15, 20, 25, 30])
-        #expect(SummaryFormatting.chartAxisIndices(bucketCount: 0, period: .month).isEmpty)
+        for period in [StatsPeriod.day, .week, .month, .year] {
+            #expect(SummaryFormatting.chartAxisIndices(for: [], period: period, calendar: calendar).isEmpty)
+        }
+    }
+
+    @Test func bucketTitleFormatsEachPeriod() {
+        let day = SummaryCalculator.chartBuckets(period: .day, containing: date(day: 29, hour: 12), calendar: calendar)
+        #expect(
+            SummaryFormatting.bucketTitle(for: day[0], period: .day, calendar: calendar, locale: locale)
+                == "12:00 AM – 1:00 AM"
+        )
+        #expect(
+            SummaryFormatting.bucketTitle(for: day[14], period: .day, calendar: calendar, locale: locale)
+                == "2:00 PM – 3:00 PM"
+        )
+
+        let week = SummaryCalculator.chartBuckets(period: .week, containing: date(day: 30, hour: 12), calendar: calendar)
+        #expect(
+            SummaryFormatting.bucketTitle(for: week[0], period: .week, calendar: calendar, locale: locale)
+                == "Mon, Dec 28"
+        )
+
+        let month = SummaryCalculator.chartBuckets(period: .month, containing: date(day: 15), calendar: calendar)
+        #expect(
+            SummaryFormatting.bucketTitle(for: month[4], period: .month, calendar: calendar, locale: locale)
+                == "Dec 5"
+        )
+
+        let year = SummaryCalculator.chartBuckets(period: .year, containing: date(day: 29), calendar: calendar)
+        #expect(
+            SummaryFormatting.bucketTitle(for: year[11], period: .year, calendar: calendar, locale: locale)
+                == "December 2026"
+        )
     }
 
     @Test func deltaTextAndAccessibilityLabels() {
@@ -823,32 +1199,207 @@ struct SummaryFormattingTests {
                 == "You've shown up 3 days in a row. Today is still open — no rush."
         )
 
-        let punitive = ["lost", "lose", "broken", "break", "missed", "fail", "don't"]
-        for streak in 0...10 {
-            for countsToday in [false, true] {
-                let message = SummaryFormatting.streakMessage(streak: streak, countsToday: countsToday).lowercased()
-                for word in punitive {
-                    #expect(!message.contains(word), "streak \(streak): unexpected '\(word)' in '\(message)'")
-                }
+        #expect(SummaryFormatting.streakCompletedLegend == "Completed session")
+        #expect(SummaryFormatting.streakRestLegend == "Rest day")
+        #expect(SummaryFormatting.streakDayAccessibilityLabel(dateText: "Dec 29", hasCompletedSession: true) == "Dec 29, completed session")
+        #expect(SummaryFormatting.streakDayAccessibilityLabel(dateText: "Dec 28", hasCompletedSession: false) == "Dec 28, no completed session")
+
+        let punitive = ["lost", "lose", "broken", "break", "missed", "fail", "don't", "streak lost"]
+        let copy = [
+            SummaryFormatting.streakExplanation,
+            SummaryFormatting.streakCompletedLegend,
+            SummaryFormatting.streakRestLegend,
+        ] + (0...10).flatMap { streak in
+            [false, true].map { countsToday in
+                SummaryFormatting.streakMessage(streak: streak, countsToday: countsToday)
+            }
+        }
+        for text in copy {
+            let lower = text.lowercased()
+            for word in punitive {
+                #expect(!lower.contains(word), "unexpected '\(word)' in '\(text)'")
             }
         }
     }
 
-    @Test func rowAccessibilityLabelIncludesShareAndDurationOnly() {
-        let label = SummaryFormatting.rowAccessibilityLabel(
-            name: "Tilawah",
-            percent: 50,
-            focusedSeconds: 3 * 3_600 + 17 * 60
+    @Test func rowSummaryPartsMatchReferenceOrderAndOmitZeroCounts() {
+        let full = SummaryFormatting.rowSummaryParts(
+            focusedSeconds: 3 * 3_600 + 17 * 60,
+            goodTomatoes: 15,
+            badTomatoes: 1
         )
-        #expect(label == "Tilawah, 50 percent, 3 hours 17 minutes")
+        #expect(full.duration == "3h 17m")
+        #expect(full.good == 15)
+        #expect(full.bad == 1)
 
-        let simple = SummaryFormatting.rowAccessibilityLabel(
-            name: "Hafalan",
-            percent: 100,
-            focusedSeconds: 15 * 60
+        let clean = SummaryFormatting.rowSummaryParts(
+            focusedSeconds: 50 * 60,
+            goodTomatoes: 2,
+            badTomatoes: 0
         )
-        #expect(simple == "Hafalan, 100 percent, 15 minutes")
-        #expect(!label.lowercased().contains("tomato"))
+        #expect(clean.duration == "50m")
+        #expect(clean.good == 2)
+        #expect(clean.bad == nil)
+
+        let abandonedOnly = SummaryFormatting.rowSummaryParts(
+            focusedSeconds: 10 * 60,
+            goodTomatoes: 0,
+            badTomatoes: 1
+        )
+        #expect(abandonedOnly.duration == "10m")
+        #expect(abandonedOnly.good == nil)
+        #expect(abandonedOnly.bad == 1)
+
+        let none = SummaryFormatting.rowSummaryParts(
+            focusedSeconds: 45,
+            goodTomatoes: 0,
+            badTomatoes: 0
+        )
+        #expect(none.duration == "45s")
+        #expect(none.good == nil)
+        #expect(none.bad == nil)
+    }
+
+    @Test func rowAccessibilityLabelIncludesShareDurationAndTomatoes() {
+        #expect(
+            SummaryFormatting.rowAccessibilityLabel(
+                name: "Tilawah",
+                percent: 50,
+                focusedSeconds: 3 * 3_600 + 17 * 60
+            ) == "Tilawah, 50 percent, 3 hours 17 minutes"
+        )
+
+        #expect(
+            SummaryFormatting.rowAccessibilityLabel(
+                name: "Tilawah",
+                percent: 50,
+                focusedSeconds: 3 * 3_600 + 17 * 60,
+                goodTomatoes: 15,
+                badTomatoes: 1
+            ) == "Tilawah, 50 percent, 3 hours 17 minutes, 15 good tomatoes, 1 bad tomato"
+        )
+
+        #expect(
+            SummaryFormatting.rowAccessibilityLabel(
+                name: "Hafalan",
+                percent: 100,
+                focusedSeconds: 15 * 60,
+                goodTomatoes: 1
+            ) == "Hafalan, 100 percent, 15 minutes, 1 good tomato"
+        )
+
+        #expect(
+            SummaryFormatting.rowAccessibilityLabel(
+                name: "Tafsir",
+                percent: 10,
+                focusedSeconds: 10 * 60,
+                badTomatoes: 1
+            ) == "Tafsir, 10 percent, 10 minutes, 1 bad tomato"
+        )
+    }
+
+    @Test func emptyMessagesNamePeriodAndOptionalCategory() {
+        #expect(
+            SummaryFormatting.emptyFocusMessage(selectedCategoryName: nil, period: .day)
+                == "No focus yet for this day. Finish a session or add a manual entry from the calendar."
+        )
+        #expect(
+            SummaryFormatting.emptyFocusMessage(selectedCategoryName: "Tilawah", period: .week)
+                == "No Tilawah focus yet for this week."
+        )
+        #expect(
+            SummaryFormatting.emptySessionsMessage(selectedCategoryName: nil, period: .day)
+                == "No pomodoros yet for this day."
+        )
+        #expect(
+            SummaryFormatting.emptySessionsMessage(selectedCategoryName: "Tilawah", period: .month)
+                == "No Tilawah pomodoros yet for this month."
+        )
+    }
+
+    @Test func countTextsAgreeWithTheirCounts() {
+        #expect(SummaryFormatting.sessionCountText(0) == "0 sessions")
+        #expect(SummaryFormatting.sessionCountText(1) == "1 session")
+        #expect(SummaryFormatting.sessionCountText(7) == "7 sessions")
+
+        #expect(SummaryFormatting.tomatoCountText(1, good: true) == "1 good tomato")
+        #expect(SummaryFormatting.tomatoCountText(2, good: true) == "2 good tomatoes")
+        #expect(SummaryFormatting.tomatoCountText(1, good: false) == "1 bad tomato")
+        #expect(SummaryFormatting.tomatoCountText(2, good: false) == "2 bad tomatoes")
+    }
+}
+
+// MARK: - Session bridge
+
+struct SummarySessionBridgeTests {
+    private let calendar = makeRuleCalendar()
+    private let category = UUID()
+
+    private func date(_ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(
+            from: DateComponents(year: 2026, month: 12, day: 29, hour: hour, minute: minute)
+        )!
+    }
+
+    @Test func weekSessionBridgeMirrorsTimelineBuilderRules() {
+        let start = date(9)
+        let completed = makeRuleSession(
+            categoryID: category,
+            startDate: start,
+            endDate: start.addingTimeInterval(25 * 60),
+            plannedMinutes: 25,
+            status: .completed,
+            stopReason: .timeUp,
+            completedDate: start.addingTimeInterval(25 * 60),
+            elapsedSeconds: 25 * 60
+        )
+
+        let bridged = WeekSession(session: completed)
+        #expect(bridged.block.sessionID == completed.sessionID)
+        #expect(bridged.block.categoryID == category)
+        #expect(bridged.block.start == start)
+        #expect(bridged.block.end == start.addingTimeInterval(25 * 60))
+        #expect(bridged.block.focusedSeconds == 25 * 60)
+        #expect(!bridged.block.isManual)
+        #expect(bridged.status == .completed)
+        #expect(bridged.outcome == .good)
+        #expect(bridged.plannedMinutes == 25)
+
+        // Stopped under five minutes: focused time kept, no tomato.
+        let stoppedShort = makeRuleSession(
+            categoryID: category,
+            startDate: start,
+            status: .stopped,
+            stopReason: .userStopped,
+            completedDate: start.addingTimeInterval(4 * 60),
+            elapsedSeconds: 4 * 60
+        )
+        let shortSession = WeekSession(session: stoppedShort)
+        #expect(shortSession.block.end == start.addingTimeInterval(4 * 60))
+        #expect(shortSession.block.focusedSeconds == 4 * 60)
+        #expect(shortSession.outcome == .none)
+
+        // Stopped from five minutes up: bad tomato.
+        let stoppedLong = makeRuleSession(
+            categoryID: category,
+            startDate: start,
+            status: .interrupted,
+            stopReason: .interrupted,
+            completedDate: start.addingTimeInterval(6 * 60),
+            elapsedSeconds: 6 * 60
+        )
+        #expect(WeekSession(session: stoppedLong).outcome == .bad)
+
+        // Running session with no end date: end clamps to start + elapsed.
+        let running = makeRuleSession(
+            categoryID: category,
+            startDate: start,
+            status: .running,
+            elapsedSeconds: 120
+        )
+        let runningSession = WeekSession(session: running)
+        #expect(runningSession.block.end == start.addingTimeInterval(120))
+        #expect(runningSession.outcome == .none)
     }
 }
 
