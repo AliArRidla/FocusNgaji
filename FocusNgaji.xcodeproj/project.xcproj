@@ -12,7 +12,26 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "FocusNgaji", "target-membership": [ "FocusNgaji" ] },
+    {
+      "kind": "folder",
+      "path": "FocusNgaji",
+      "target-membership": [
+        "FocusNgaji",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "FocusNgajiWidgetExtension",
+          "inclusions": [
+            "Resources/Assets.xcassets",
+          ],
+        }, {
+          "target": "FocusNgajiTests",
+          "inclusions": [
+            "Resources/Assets.xcassets",
+          ],
+        },
+      ],
+    },
     { "kind": "folder", "path": "Shared", "target-membership": [ "FocusNgaji", "FocusNgajiWidgetExtension" ] },
     {
       "kind": "folder",

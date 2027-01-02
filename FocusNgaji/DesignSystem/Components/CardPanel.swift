@@ -3,17 +3,17 @@
 //  FocusNgaji
 //
 //  Rounded panel surface that groups related content. No outline: cards are
-//  Liquid Glass panels defined by the glass edge against the screen
-//  background, 28 pt continuous corners, and generous padding (DECISIONS.md
-//  V-08, V-10). On iOS 26+ the panel is clear Liquid Glass; grouped cards add
-//  the `groupFill` tint so Settings lists keep their darker grouped look.
+//  solid fills with 28 pt continuous corners and generous padding
+//  (DECISIONS.md V-08, V-10 revised). Standard cards use `Palette.surface`
+//  (white in light mode, matching the summary reference); grouped cards use
+//  `Palette.groupFill` so Settings lists keep their darker grouped look.
 //
 
 import SwiftUI
 
 /// Fill treatment for `CardPanel`.
 enum CardStyle {
-    /// Clear glass card used for most content (summary cards, calendar, forms).
+    /// Solid `Palette.surface` card used for most content (summary cards, calendar, forms).
     case panel
     /// Grouped-list card used on Settings: tinted with `Palette.groupFill`
     /// (a shade darker than the canvas in light, a raised slate in dark).
@@ -37,16 +37,16 @@ struct CardPanel<Content: View>: View {
         content()
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlass(
+            .solidFill(
                 in: RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous),
-                tint: tint
+                fill: fill
             )
     }
 
-    private var tint: Color? {
+    private var fill: Color {
         switch style {
         case .panel:
-            nil
+            Palette.surface.color
         case .grouped:
             Palette.groupFill.color
         }

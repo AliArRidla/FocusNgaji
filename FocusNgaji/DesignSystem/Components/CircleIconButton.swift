@@ -2,8 +2,9 @@
 //  CircleIconButton.swift
 //  FocusNgaji
 //
-//  Circular 44 pt Liquid Glass icon button for secondary controls: back
-//  arrows, date chevrons, and close buttons (V-10).
+//  Circular 44 pt solid icon button for secondary controls: back arrows,
+//  date chevrons, and close buttons (V-10 revised). The soft `pill` fill
+//  matches the reference's grey header circles.
 //
 
 import SwiftUI
@@ -29,7 +30,7 @@ struct CircleIconButton: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Palette.ink.color)
                 .frame(width: 44, height: 44)
-                .liquidGlass(in: Circle(), interactive: true)
+                .solidFill(in: Circle(), fill: Palette.pill.color)
                 .contentShape(Circle())
         }
         .buttonStyle(CircleIconButtonStyle())

@@ -103,18 +103,17 @@ struct DesignSystemGallery: View {
 
                     CardPanel {
                         HStack(alignment: .top, spacing: 16) {
-                            MetricTile("Total tomatoes", value: "23") {
+                            MetricTile("Total Pomodoros", value: "23") {
                                 TomatoGlyph(outcome: .good, diameter: 18)
                             }
                             Rectangle()
                                 .fill(Palette.line.color)
                                 .frame(width: 1, height: 44)
-                            MetricTile("Total focus", value: "3", unit: "h 30 m")
+                            MetricTile("Total Focus", value: "3", unit: "h 30 m")
                         }
                     }
 
-                    PillButton("Show All") {}
-                        .frame(maxWidth: .infinity)
+                    PillButton("Show All", expands: true) {}
 
                     VStack(alignment: .leading, spacing: 12) {
                         SectionHeader("Settings group")

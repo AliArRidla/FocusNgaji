@@ -204,7 +204,7 @@ private struct SessionBlock: View {
         Color.clear
             .overlay(alignment: .topLeading) { label }
             .clipShape(shape)
-            .liquidGlass(in: shape, tint: color.opacity(0.85), interactive: true)
+            .solidFill(in: shape, fill: color.opacity(0.85))
             .contentShape(shape)
     }
 

@@ -23,6 +23,34 @@ struct CategoryDistribution: Equatable, Identifiable, Sendable {
     let percent: Int
     /// Exact share (0...1) used for bar lengths.
     let share: Double
+    /// Good tomatoes earned in this category during the period (T-01).
+    let goodTomatoes: Int
+    /// Bad tomatoes earned in this category during the period (T-02).
+    let badTomatoes: Int
+    /// Finished sessions in this category during the period.
+    let sessionCount: Int
+
+    init(
+        categoryID: UUID,
+        name: String,
+        colorHex: String,
+        focusedSeconds: Int,
+        percent: Int,
+        share: Double,
+        goodTomatoes: Int = 0,
+        badTomatoes: Int = 0,
+        sessionCount: Int = 0
+    ) {
+        self.categoryID = categoryID
+        self.name = name
+        self.colorHex = colorHex
+        self.focusedSeconds = focusedSeconds
+        self.percent = percent
+        self.share = share
+        self.goodTomatoes = goodTomatoes
+        self.badTomatoes = badTomatoes
+        self.sessionCount = sessionCount
+    }
 
     var id: UUID { categoryID }
 }
@@ -121,8 +149,9 @@ enum SummaryCalculator {
     /// Colour for a row whose category is no longer in the store (Tomato orange).
     static let fallbackColorHex = "#EE7D2B"
 
-    /// Buckets the day trend chart uses (three hours each).
-    static let dayChartBucketCount = 8
+    /// Nominal number of hourly buckets in a day (23 or 25 on DST transition
+    /// days, where the loop below follows the calendar's real hours).
+    static let dayChartBucketCount = 24
 
     /// Builds the whole summary snapshot in one pass.
     ///
@@ -218,6 +247,9 @@ enum SummaryCalculator {
             let name: String
             let colorHex: String
             let focusedSeconds: Int
+            let goodTomatoes: Int
+            let badTomatoes: Int
+            let sessionCount: Int
             let sortOrder: Int
         }
 
@@ -229,6 +261,9 @@ enum SummaryCalculator {
                 name: category?.name ?? uncategorisedName,
                 colorHex: category?.colorHex ?? fallbackColorHex,
                 focusedSeconds: seconds,
+                goodTomatoes: summary.goodByCategory[categoryID] ?? 0,
+                badTomatoes: summary.badByCategory[categoryID] ?? 0,
+                sessionCount: summary.sessionsByCategory[categoryID] ?? 0,
                 sortOrder: category?.sortOrder ?? Int.max
             )
         }
@@ -256,7 +291,10 @@ enum SummaryCalculator {
                 colorHex: draft.colorHex,
                 focusedSeconds: draft.focusedSeconds,
                 percent: percents[index],
-                share: total > 0 ? Double(draft.focusedSeconds) / Double(total) : 0
+                share: total > 0 ? Double(draft.focusedSeconds) / Double(total) : 0,
+                goodTomatoes: draft.goodTomatoes,
+                badTomatoes: draft.badTomatoes,
+                sessionCount: draft.sessionCount
             )
         }
     }
@@ -347,7 +385,10 @@ enum SummaryCalculator {
 
     /// X-axis buckets for the focus trend chart, oldest first.
     ///
-    /// - `.day`: eight 3-hour blocks covering the day.
+    /// - `.day`: one hour per bucket (24 on a regular day, 23 or 25 on a DST
+    ///   transition day). Following the calendar's own hour steps keeps the
+    ///   buckets contiguous and makes each bucket a real local hour, so the
+    ///   reference's hour-of-day chart can label 12AM / 6AM / 12PM / 6PM.
     /// - `.week`: the seven days of the week.
     /// - `.month`: every day of the month.
     /// - `.year`: the twelve months of the year.
@@ -359,26 +400,21 @@ enum SummaryCalculator {
         switch period {
         case .day:
             let dayStart = calendar.startOfDay(for: date)
-            let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
-            // Boundaries sit at local 00:00, 03:00 … 21:00 plus the next
-            // midnight, so the axis keeps its clock labels and a 23- or 25-hour
-            // DST day is still covered from start to end with no gaps.
-            let starts = (0..<dayChartBucketCount + 1).compactMap { index -> Date? in
-                if index == dayChartBucketCount { return dayEnd }
-                guard let boundary = calendar.date(
-                    bySettingHour: index * 3,
-                    minute: 0,
-                    second: 0,
-                    of: dayStart
-                ), boundary >= dayStart, boundary < dayEnd else {
-                    return nil
-                }
-                return boundary
+            guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart), dayEnd > dayStart else {
+                return []
             }
-            guard starts.count == dayChartBucketCount + 1 else { return [] }
-            return (0..<dayChartBucketCount).map { index in
-                SummaryBucket(index: index, start: starts[index], end: starts[index + 1])
+            var buckets: [SummaryBucket] = []
+            var cursor = dayStart
+            var index = 0
+            while cursor < dayEnd {
+                let next = calendar.date(byAdding: .hour, value: 1, to: cursor)
+                    ?? cursor.addingTimeInterval(3600)
+                let clamped = min(max(next, cursor.addingTimeInterval(1)), dayEnd)
+                buckets.append(SummaryBucket(index: index, start: cursor, end: clamped))
+                cursor = clamped
+                index += 1
             }
+            return buckets
         case .week:
             let weekStart = StatsCalculator.periodStart(.week, for: date, calendar: calendar)
             return (0..<7).compactMap { index in
@@ -440,6 +476,68 @@ enum SummaryCalculator {
                     focusedSeconds: byCategory[categoryID] ?? 0
                 )
             }
+        }
+    }
+
+    // MARK: - Session list (Pomodoro Details)
+
+    /// Finished sessions counted in the selected period, newest first, so the
+    /// Pomodoro Details page lists exactly the sessions the totals counted.
+    /// Sessions are attributed by `completedDate ?? startDate`, the same rule
+    /// `StatsCalculator` uses.
+    static func sessions(
+        in sessions: [FocusSession],
+        period: StatsPeriod,
+        containing date: Date,
+        filterCategoryID: UUID? = nil,
+        calendar: Calendar = .current
+    ) -> [FocusSession] {
+        let start = StatsCalculator.periodStart(period, for: date, calendar: calendar)
+        guard let end = calendar.date(byAdding: period.calendarComponent, value: 1, to: start) else {
+            return []
+        }
+        return StatsCalculator.countingSessions(in: sessions)
+            .filter { session in
+                if let filterCategoryID, session.categoryID != filterCategoryID { return false }
+                let timestamp = session.completedDate ?? session.startDate
+                return timestamp >= start && timestamp < end
+            }
+            .sorted { lhs, rhs in
+                let left = lhs.completedDate ?? lhs.startDate
+                let right = rhs.completedDate ?? rhs.startDate
+                if left != right { return left > right }
+                return lhs.sessionID.uuidString < rhs.sessionID.uuidString
+            }
+    }
+
+    // MARK: - Recent activity (Gentle Streak)
+
+    /// One day in the recent-activity strip on the Gentle Streak detail page.
+    struct StreakDay: Identifiable, Equatable, Sendable {
+        let date: Date
+        let hasCompletedSession: Bool
+
+        var id: Date { date }
+    }
+
+    /// The last `days` calendar days ending on the day containing `now`,
+    /// oldest first, each marked with whether it holds at least one completed
+    /// session in any category (the same rule `StreakCalculator` counts).
+    static func recentActivity(
+        sessions: [FocusSession],
+        endingOn now: Date,
+        days: Int = 14,
+        calendar: Calendar = .current
+    ) -> [StreakDay] {
+        guard days > 0 else { return [] }
+        let today = calendar.startOfDay(for: now)
+        return (0..<days).compactMap { offset in
+            let shift = offset - (days - 1)
+            guard let day = calendar.date(byAdding: .day, value: shift, to: today) else { return nil }
+            return StreakDay(
+                date: day,
+                hasCompletedSession: StreakCalculator.hasCompletedSession(on: day, sessions: sessions, calendar: calendar)
+            )
         }
     }
 }
