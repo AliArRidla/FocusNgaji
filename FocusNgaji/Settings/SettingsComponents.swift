@@ -84,21 +84,21 @@ struct SettingsValueLabel: View {
 }
 
 /// Solid-fill pressed state and disabled dimming for tappable settings rows.
-/// The 12 pt highlight inset extends into the card's 20 pt margin while the
-/// label stays aligned with non-tappable rows.
+/// The 10 pt highlight inset extends into the card's 20 pt margin while the
+/// label stays aligned with non-tappable rows; with no vertical bleed the
+/// highlight also stays inside the card's 28 pt corners on the first and last
+/// rows.
 struct SettingsRowButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.vertical, 2)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(configuration.isPressed && isEnabled ? Palette.pill.color : Color.clear)
             }
-            .padding(.horizontal, -12)
-            .padding(.vertical, -2)
+            .padding(.horizontal, -10)
             .opacity(isEnabled ? 1 : 0.45)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
