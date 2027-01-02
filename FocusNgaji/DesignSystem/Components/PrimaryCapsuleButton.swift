@@ -4,8 +4,8 @@
 //
 //  Primary capsule button used for the primary action on a screen (Start
 //  Focus, Done, Save entry). Mirrors the reference's chunky pill: tall hit
-//  area on a Liquid Glass capsule tinted with `Palette.button`, with white
-//  label text and a gentle press response (V-10).
+//  area on a solid `Palette.button` capsule, with white label text and a
+//  gentle press response (V-10 revised).
 //
 
 import SwiftUI
@@ -37,7 +37,7 @@ struct PrimaryCapsuleButton: View {
     }
 }
 
-/// Glass capsule, label typography, and press feedback for primary actions.
+/// Solid `Palette.button` capsule, label typography, and press feedback for primary actions.
 ///
 /// Use it directly when a plain `Button` needs the same look:
 /// `Button("Start focus") { … }.buttonStyle(.primaryCapsule)`.
@@ -53,7 +53,7 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
             .padding(.horizontal, 36)
             .padding(.vertical, 20)
             .frame(minHeight: 64)
-            .liquidGlass(in: Capsule(), tint: Palette.button.color, interactive: true)
+            .solidFill(in: Capsule(), fill: Palette.button.color)
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.9 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)

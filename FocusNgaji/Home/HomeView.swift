@@ -291,7 +291,7 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .liquidGlass(in: Capsule(), interactive: true)
+                    .solidFill(in: Capsule(), fill: Palette.surface.color)
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

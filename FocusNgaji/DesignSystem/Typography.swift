@@ -36,6 +36,12 @@ enum Typography {
     /// Duration values in lists, chips, and the duration picker.
     static let duration = Font.system(.title3, design: .rounded, weight: .semibold).monospacedDigit()
 
+    /// Small bold labels above summary metrics (e.g. "Today's Focus").
+    static let metricLabel = Font.system(size: 15, weight: .bold, design: .rounded)
+
+    /// Delta lines under summary metrics (e.g. "▲ 20%").
+    static let metricDelta = Font.system(size: 15, weight: .bold, design: .rounded).monospacedDigit()
+
     /// Big numbers in summary cards (e.g. "23", "3 h 30 m").
     static let metric = Font.system(.title, design: .rounded, weight: .bold).monospacedDigit()
 

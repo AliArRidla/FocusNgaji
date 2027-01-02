@@ -3,8 +3,8 @@
 //  FocusNgaji
 //
 //  Capsule chip for a recitation category: colour dot and selection ring for
-//  identity, neutral Liquid Glass behind the text so labels always stay at
-//  ink contrast (V-05, V-10).
+//  identity, solid `surface` behind the text so labels always stay at ink
+//  contrast (V-05, V-10 revised).
 //
 
 import SwiftUI
@@ -42,7 +42,7 @@ struct CategoryChip: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(minHeight: 44)
-            .liquidGlass(in: Capsule(), interactive: true)
+            .solidFill(in: Capsule(), fill: Palette.surface.color)
             .overlay {
                 Capsule()
                     .strokeBorder(

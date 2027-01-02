@@ -6,6 +6,8 @@
 //  V-01, V-04, V-05, V-06, V-08). Every colour in the app comes from here or
 //  from a category's `colorHex`; asset-catalog entries (`AccentColor`,
 //  `WidgetBackground`) mirror `tomato` and `panel` for system surfaces.
+//  Cards, controls, and pills are solid fills (V-10 revised): `surface` and
+//  `pill` carry the summary reference's white cards and soft grey controls.
 //
 
 import SwiftUI
@@ -28,8 +30,9 @@ enum Palette {
     /// because a darker-than-canvas slate would collapse into black; V-06).
     static let groupFill = AdaptiveColor(light: "#DDD8D4", dark: "#2A2F3C")
 
-    /// Neutral pill fill behind chips and quiet controls (light `#E6DCD0`, dark `#FFFFFF1A`).
-    static let pill = AdaptiveColor(light: "#E6DCD0", dark: "#FFFFFF1A")
+    /// Solid neutral fill behind pills and quiet controls (light `#E7E3DF`,
+    /// sampled from the summary reference's pill buttons; dark `#FFFFFF1A`).
+    static let pill = AdaptiveColor(light: "#E7E3DF", dark: "#FFFFFF1A")
 
     // MARK: Text
 
@@ -50,6 +53,11 @@ enum Palette {
 
     /// Tomato accent, identical in both appearances.
     static let tomato = AdaptiveColor(light: "#EE7D2B", dark: "#EE7D2B")
+
+    /// Up-delta text and arrow in summary cards: the reference's coral,
+    /// darkened in light mode so small delta text keeps at least 4.5:1 on
+    /// white cards (V-06). Down deltas stay in `inkSoft`.
+    static let deltaUp = AdaptiveColor(light: "#C7555E", dark: "#F08A93")
 
     /// Primary button fill (light `#615549`, dark `#FFFFFF40`; V-06).
     ///

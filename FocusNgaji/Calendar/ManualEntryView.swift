@@ -186,7 +186,10 @@ struct ManualEntryView: View {
                         .multilineTextAlignment(.center)
                         .frame(width: 96)
                         .padding(.vertical, 10)
-                        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .solidFill(
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+                            fill: Palette.pill.color
+                        )
                         .overlay {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(

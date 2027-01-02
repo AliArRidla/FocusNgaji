@@ -125,7 +125,7 @@ struct FocusView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .liquidGlass(in: Capsule())
+        .solidFill(in: Capsule(), fill: Palette.pill.color)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Category: \(categoryName)"))
     }

@@ -5,8 +5,8 @@
 //  Calendar page (H-05, H-06, #17): back arrow to Home, day title with
 //  view-mode menu and "+", a week strip, and a scrolling day timeline showing
 //  1 day, 2 days, or the whole week (with the selected day as the last column
-//  in 1/2-day mode). Content scrolls underneath a Liquid Glass header that
-//  stays pinned at the top.
+//  in 1/2-day mode). Content scrolls underneath a pinned header that stays
+//  at the top.
 //
 //  The page paints the flat `canvas` itself only when it is used outside the
 //  pager (`pagerDrawsBackdrop` is false, e.g. previews); inside `PagerCanvas`
@@ -45,7 +45,7 @@ struct CalendarPage: View {
             ) { session in
                 selectedSession = session
             }
-            .glassHeader {
+            .pinnedHeader {
                 header
             }
         }
@@ -126,7 +126,7 @@ struct CalendarPage: View {
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(Palette.ink.color)
                         .frame(width: 40, height: 40)
-                        .liquidGlass(in: Circle(), interactive: true)
+                        .solidFill(in: Circle(), fill: Palette.pill.color)
                 }
                 .accessibilityLabel(Text("Add entry"))
             }
@@ -159,7 +159,7 @@ struct CalendarPage: View {
             .foregroundStyle(Palette.ink.color)
             .padding(.horizontal, 14)
             .frame(height: 40)
-            .liquidGlass(in: Capsule(), interactive: true)
+            .solidFill(in: Capsule(), fill: Palette.pill.color)
         }
     }
 
@@ -192,10 +192,8 @@ struct CalendarPage: View {
                     .frame(height: 48)
                     .background {
                         if !isInShape {
-                            Color.clear.liquidGlass(
-                                in: RoundedRectangle(cornerRadius: 17, style: .continuous),
-                                tint: isSelected ? Palette.tomato.color : nil
-                            )
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .fill(isSelected ? Palette.tomato.color : Palette.surface.color)
                         }
                     }
                     .contentShape(Rectangle())
@@ -219,7 +217,6 @@ struct CalendarPage: View {
                             endPoint: .trailing
                         ))
                         .frame(width: cell * 2 + 7)
-                        .liquidGlass(in: JoinedDaysShape(cellWidth: cell, gap: 7))
                         .offset(x: (cell + 7) * CGFloat(joined))
                 }
             }

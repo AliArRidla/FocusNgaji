@@ -47,7 +47,7 @@ struct SegmentedPill<Value: Hashable>: View {
                                 // deeper navy pill in dark mode, so the selection stays visible
                                 // against `pill` in both appearances.
                                 Capsule()
-                                    .fill(Palette.panel.color)
+                                    .fill(Palette.surface.color)
                                     .matchedGeometryEffect(id: "selection", in: selectionNamespace)
                             }
                         }
@@ -59,7 +59,7 @@ struct SegmentedPill<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .liquidGlass(in: Capsule())
+        .solidFill(in: Capsule(), fill: Palette.pill.color)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: selection)
     }
 }
