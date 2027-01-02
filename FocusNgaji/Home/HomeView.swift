@@ -33,7 +33,8 @@ struct HomeView: View {
 
     @State private var session = FocusSessionController()
     @State private var selectedCategoryID: UUID?
-    @State private var pileRange: PileRange = .today
+    @AppStorage(AppSettings.Key.pileRange)
+    private var pileRangeRaw = AppSettings.Defaults.pileRange.rawValue
     @State private var showDurationPicker = false
     @State private var showCategoryPicker = false
     @State private var showStopwatchNotice = false
@@ -67,6 +68,12 @@ struct HomeView: View {
 
     private var activeCategories: [FocusCategory] {
         categories.filter { !$0.isArchived }
+    }
+
+    /// Pile window persisted by Settings (`focusngaji.pileRange`), observed
+    /// live so a change on the Settings page reaches Home immediately.
+    private var pileRange: PileRange {
+        PileRange(rawValue: pileRangeRaw) ?? AppSettings.Defaults.pileRange
     }
 
     /// Duration shown on Home: the selected category's own duration.
@@ -412,14 +419,15 @@ struct HomeView: View {
         }
     }
 
-    /// Loads the persisted category and pile range (e.g. after returning from
-    /// Settings or the app coming back to the foreground).
+    /// Loads the persisted category (e.g. after the app comes back to the
+    /// foreground). The pile range is not copied here: Home reads
+    /// `focusngaji.pileRange` through `@AppStorage` so Settings edits apply
+    /// live.
     private func refreshFromSettings() {
         if let storedID = settings.selectedCategoryID,
            categories.contains(where: { $0.id == storedID && !$0.isArchived }) {
             selectedCategoryID = storedID
         }
-        pileRange = settings.pileRange
     }
 
     /// Forwards empty-space drags in the scene to the pager. Touches that land
