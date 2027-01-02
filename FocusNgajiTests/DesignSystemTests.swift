@@ -47,6 +47,18 @@ struct HexColorTests {
         #expect(Color(hex: "#EE7D2B") != nil)
         #expect(Color(hex: "not-a-color") == nil)
     }
+
+    @Test func parsesOpaqueUIColorComponents() throws {
+        let uiColor = UIColor(
+            red: CGFloat(0xEE) / 255,
+            green: CGFloat(0x7D) / 255,
+            blue: CGFloat(0x2B) / 255,
+            alpha: 1
+        )
+        let color = try #require(HexColor(uiColor: uiColor))
+        #expect(color.hexString == "#EE7D2B")
+        #expect(color.alpha == 1)
+    }
 }
 
 struct AdaptiveColorTests {
